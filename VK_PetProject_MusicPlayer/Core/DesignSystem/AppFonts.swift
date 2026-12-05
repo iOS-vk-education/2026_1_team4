@@ -8,10 +8,10 @@
 import SwiftUI
 
 enum AppFonts {
-    static let largeTitle = Font.system(size: 28, weight: .bold, design: .rounded)
-    static let title = Font.system(size: 20, weight: .semibold)
-    static let body = Font.system(size: 16, weight: .regular)
-    static let bodyEmphasized = Font.system(size: 16, weight: .semibold)
-    static let caption = Font.system(size: 13, weight: .regular)
-    static let timecode = Font.system(size: 12, weight: .medium, design: .monospaced)
+    static let largeTitle = Font.system(.title, design: .rounded, weight: .bold)
+    static let title = Font.system(.title3, weight: .semibold)
+    static let body = Font.system(.body)
+    static let bodyEmphasized = Font.system(.body, weight: .semibold)
+    static let caption = Font.system(.caption)
+    static let timecode = Font.system(.caption, design: .monospaced, weight: .medium)
 }

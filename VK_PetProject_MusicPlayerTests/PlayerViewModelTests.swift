@@ -123,6 +123,49 @@ struct PlayerViewModelTests {
         #expect(sut.progress == 0)
     }
 
+    @Test("Открытие того же трека не перезапускает воспроизведение")
+    func onAppearKeepsPausedSameTrack() {
+        let (sut, spy, track) = makeSUT()
+        spy.emit(PlaybackState(track: track, isPlaying: false, currentTime: 40, duration: 100))
+
+        sut.onAppear()
+
+        #expect(spy.loadCallCount == 0)
+        #expect(spy.playCallCount == 0)
+        #expect(sut.currentTimeText == "0:40")
+        #expect(sut.isPlaying == false)
+    }
+
+    @Test("Открытие другого трека запускает его с начала")
+    func onAppearLoadsDifferentTrack() {
+        let (sut, spy, _) = makeSUT()
+        spy.emit(PlaybackState(
+            track: Track(title: "Other", artist: "Artist", duration: 100, artworkColor: "blue"),
+            isPlaying: true,
+            currentTime: 40,
+            duration: 100
+        ))
+
+        sut.onAppear()
+
+        #expect(spy.loadCallCount == 1)
+        #expect(spy.playCallCount == 1)
+    }
+
+    @Test("Конец жеста показывает выбранное время, а не прежнее")
+    func scrubEndedShowsSelectedTime() {
+        let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: "red")
+        let service = PlayerServiceMock()
+        let sut = PlayerViewModel(track: track, playerService: service)
+        service.load(track: track)
+        service.seek(to: 10)
+
+        sut.scrubChanged(0.6)
+        sut.scrubEnded()
+
+        #expect(sut.currentTimeText == "1:00")
+    }
+
     private func makeSUT(duration: TimeInterval = 100) -> (PlayerViewModel, PlayerServiceSpy, Track) {
         let track = Track(
             id: UUID(),

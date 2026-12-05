@@ -48,6 +48,11 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
     func onAppear() {
         guard !hasStarted else { return }
         hasStarted = true
+        // Этот трек уже загружен в плеер — показываем текущую позицию, не начиная заново.
+        if let state = playerService.state, state.track.id == track.id {
+            apply(state)
+            return
+        }
         playerService.load(track: track)
         playerService.play()
     }
@@ -73,9 +78,10 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
     }
 
     func scrubEnded() {
-        guard let scrubProgress else { return }
-        playerService.seek(to: scrubProgress * duration)
-        self.scrubProgress = nil
+        guard let progress = scrubProgress else { return }
+        // Сначала снимаем жест, иначе apply(state) пропустит обновление времени.
+        scrubProgress = nil
+        playerService.seek(to: progress * duration)
     }
 
     private func seek(to time: TimeInterval) {

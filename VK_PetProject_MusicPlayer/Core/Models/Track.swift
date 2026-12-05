@@ -13,12 +13,21 @@ struct Track: Identifiable, Equatable, Sendable {
     let artist: String
     let duration: TimeInterval
     let artworkColor: String
+    let artworkName: String?
 
-    init(id: UUID = UUID(), title: String, artist: String, duration: TimeInterval, artworkColor: String) {
+    init(
+        id: UUID = UUID(),
+        title: String,
+        artist: String,
+        duration: TimeInterval,
+        artworkColor: String,
+        artworkName: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.artist = artist
         self.duration = duration
         self.artworkColor = artworkColor
+        self.artworkName = artworkName
     }
 }

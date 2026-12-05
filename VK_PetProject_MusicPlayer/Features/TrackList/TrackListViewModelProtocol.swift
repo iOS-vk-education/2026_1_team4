@@ -12,8 +12,17 @@ import Combine
 protocol TrackListViewModelProtocol: ObservableObject, AnyObject {
     var state: TrackListViewState { get }
     var selectedTrack: Track? { get }
+    var isSelectionMode: Bool { get }
+    var selectedTrackIDs: Set<Track.ID> { get }
 
     func loadTracks() async
     func didSelectTrack(_ track: Track)
     func clearSelection()
+
+    func toggleSelectionMode()
+    func toggleSelection(for track: Track)
+
+    func selectForDeletion(_ track: Track)
+    func clearSelectedTracks()
+    func confirmDeletion()
 }

@@ -77,6 +77,54 @@ struct TrackListViewModelTests {
         #expect(sut.selectedTrack == nil)
     }
 
+    @Test("Удаление убирает треки из content")
+    func deleteTracks() async {
+        let service = TrackLibraryServiceMock(result: .success(Track.samples), delay: .zero)
+        let sut = TrackListViewModel(libraryService: service)
+        await sut.loadTracks()
+
+        let removed = Track.samples[0]
+        sut.selectForDeletion(removed)
+        sut.confirmDeletion()
+
+        guard case .content(let tracks) = sut.state else {
+            Issue.record("Ожидали .content, получили \(sut.state)")
+            return
+        }
+        #expect(tracks.contains(removed) == false)
+        #expect(tracks.count == Track.samples.count - 1)
+        #expect(sut.selectedTrackIDs.isEmpty)
+    }
+
+    @Test("Удаление всех выбранных даёт empty")
+    func deleteAllTracksGivesEmpty() async {
+        let service = TrackLibraryServiceMock(result: .success(Track.samples), delay: .zero)
+        let sut = TrackListViewModel(libraryService: service)
+        await sut.loadTracks()
+
+        sut.toggleSelectionMode()
+        Track.samples.forEach { sut.toggleSelection(for: $0) }
+        #expect(sut.selectedTrackIDs == Set(Track.samples.map(\.id)))
+
+        sut.confirmDeletion()
+
+        #expect(sut.state == .empty)
+        #expect(sut.selectedTrackIDs.isEmpty)
+    }
+
+    @Test("Отмена удаления снимает выбор")
+    func cancelDeletion() async {
+        let sut = TrackListViewModel(libraryService: TrackLibraryServiceMock(delay: .zero))
+        let track = Track.samples[0]
+
+        sut.selectForDeletion(track)
+        #expect(sut.selectedTrackIDs == [track.id])
+
+        sut.clearSelectedTracks()
+
+        #expect(sut.selectedTrackIDs.isEmpty)
+    }
+
     @Test("Сервис вызван ровно один раз")
     func fetchCalledOnce() async {
         let service = TrackLibraryServiceMock(delay: .zero)

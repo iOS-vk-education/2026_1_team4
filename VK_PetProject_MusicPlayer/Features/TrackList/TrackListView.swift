@@ -7,9 +7,19 @@
 
 import SwiftUI
 import Combine
+import Foundation
 
 private enum Constants {
     static let title = "Библиотека"
+    static let selectionTitleFormat = "Выбрано: %d"
+    static let selectTitle = "Выбрать"
+    static let doneTitle = "Готово"
+    static let deleteTitle = "Удалить"
+    static let deleteIcon = "trash"
+    static let deleteTint = Color.red
+    static let deleteConfirmationTitle = "Удалить треки?"
+    static let deleteConfirmationMessage = "Треки будут удалены из библиотеки. Отменить это действие нельзя."
+    static let cancelTitle = "Отмена"
     static let loadingText = "Загружаем треки…"
     static let emptyTitle = "Пока пусто"
     static let emptySubtitle = "Треки не найдены"
@@ -18,11 +28,16 @@ private enum Constants {
     static let errorIcon = "exclamationmark.triangle"
     static let emptyIconSize: CGFloat = 44
     static let spacing: CGFloat = 12
+    static let deletionAnimationDuration: Double = 0.25
+    static let selectionAnimationDuration: Double = 0.25
+    /// Пауза, за которую строка успевает свернуть свайп до показа системного alert.
+    static let swipeCollapseDelay: Duration = .milliseconds(350)
 }
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
     private let playerService: any PlayerServiceProtocol
+    @State private var isDeleteAlertPresented = false
 
     init(viewModel: VM, playerService: any PlayerServiceProtocol) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -32,7 +47,9 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(Constants.title)
+                .navigationTitle(navigationTitle)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbarContent }
                 .background(AppColors.background.ignoresSafeArea())
                 .task { await viewModel.loadTracks() }
         }
@@ -40,6 +57,21 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         .sheet(item: selectedTrackBinding) { track in
             PlayerView(viewModel: PlayerViewModel(track: track, playerService: playerService))
         }
+        .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
+            Button(Constants.deleteTitle, role: .destructive) {
+                confirmDeletion()
+            }
+            Button(Constants.cancelTitle, role: .cancel) {
+                viewModel.clearSelectedTracks()
+            }
+        } message: {
+            Text(Constants.deleteConfirmationMessage)
+        }
+    }
+
+    private var navigationTitle: String {
+        guard viewModel.isSelectionMode else { return Constants.title }
+        return String(format: Constants.selectionTitleFormat, viewModel.selectedTrackIDs.count)
     }
 
     private var selectedTrackBinding: Binding<Track?> {
@@ -49,6 +81,36 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
                 if newValue == nil { viewModel.clearSelection() }
             }
         )
+    }
+
+    // MARK: - Навигация
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if isContentState {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(viewModel.isSelectionMode ? Constants.doneTitle : Constants.selectTitle) {
+                    viewModel.toggleSelectionMode()
+                }
+            }
+        }
+        if viewModel.isSelectionMode {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    requestDeletionOfSelection()
+                } label: {
+                    Image(systemName: Constants.deleteIcon)
+                        .foregroundStyle(AppColors.accent)
+                }
+                .disabled(viewModel.selectedTrackIDs.isEmpty)
+                .accessibilityLabel(Constants.deleteTitle)
+            }
+        }
+    }
+
+    private var isContentState: Bool {
+        if case .content = viewModel.state { return true }
+        return false
     }
 
     // MARK: - Состояния
@@ -115,19 +177,62 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     private func tracksList(_ tracks: [Track]) -> some View {
         List(tracks) { track in
-            TrackRowView(
-                track: track,
-                isSelected: viewModel.selectedTrack?.id == track.id
-            )
-            .onTapGesture { viewModel.didSelectTrack(track) }
+            Button {
+                didTapTrack(track)
+            } label: {
+                TrackRowView(
+                    track: track,
+                    isSelected: viewModel.selectedTrackIDs.contains(track.id) || viewModel.selectedTrack?.id == track.id
+                )
+            }
+            .buttonStyle(.plain)
             .listRowBackground(AppColors.surface)
             .listRowSeparatorTint(AppColors.separator)
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button {
+                    requestDeletion(of: track, afterSwipe: true)
+                } label: {
+                    Label(Constants.deleteTitle, systemImage: Constants.deleteIcon)
+                }
+                .tint(Constants.deleteTint)
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
     }
 
+    // MARK: - Действия
 
+    private func didTapTrack(_ track: Track) {
+        guard !viewModel.isSelectionMode else {
+            withAnimation(.easeInOut(duration: Constants.selectionAnimationDuration)) {
+                viewModel.toggleSelection(for: track)
+            }
+            return
+        }
+        viewModel.didSelectTrack(track)
+    }
+
+    private func requestDeletion(of track: Track, afterSwipe: Bool) {
+        Task { @MainActor in
+            if afterSwipe {
+                try? await Task.sleep(for: Constants.swipeCollapseDelay)
+            }
+            viewModel.selectForDeletion(track)
+            isDeleteAlertPresented = true
+        }
+    }
+
+    private func requestDeletionOfSelection() {
+        guard !viewModel.selectedTrackIDs.isEmpty else { return }
+        isDeleteAlertPresented = true
+    }
+
+    private func confirmDeletion() {
+        withAnimation(.easeInOut(duration: Constants.deletionAnimationDuration)) {
+            viewModel.confirmDeletion()
+        }
+    }
 }
 
 // MARK: - Превью

@@ -5,8 +5,6 @@ private enum Constants {
     static let emptyTitle = "Пока пусто"
     static let emptySubtitle = "Здесь появятся любимые треки"
     static let emptyIcon = "heart"
-    static let emptyIconSize: CGFloat = 44
-    static let spacing: CGFloat = 12
 }
 
 struct FavoritesView: View {
@@ -26,34 +24,16 @@ struct FavoritesView: View {
         .scrollContentBackground(.hidden)
         .overlay {
             if tracks.isEmpty {
-                emptyView
+                EmptyStateView(
+                    icon: Constants.emptyIcon,
+                    title: Constants.emptyTitle,
+                    subtitle: Constants.emptySubtitle
+                )
             }
         }
         .background(AppColors.background.ignoresSafeArea())
         .navigationTitle(Constants.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var emptyView: some View {
-        VStack(spacing: Constants.spacing) {
-            Image(systemName: Constants.emptyIcon)
-                .resizable()
-                .scaledToFit()
-                .frame(
-                    width: Constants.emptyIconSize,
-                    height: Constants.emptyIconSize
-                )
-                .foregroundStyle(AppColors.textSecondary)
-
-            Text(Constants.emptyTitle)
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-
-            Text(Constants.emptySubtitle)
-                .font(AppFonts.caption)
-                .foregroundStyle(AppColors.textSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

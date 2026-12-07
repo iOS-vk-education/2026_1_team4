@@ -121,7 +121,11 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         case .loading:
             loadingView
         case .empty:
-            emptyView
+            EmptyStateView(
+                icon: Constants.emptyIcon,
+                title: Constants.emptyTitle,
+                subtitle: Constants.emptySubtitle
+            )
         case .error(let message):
             errorView(message: message)
         case .content(let tracks):
@@ -133,23 +137,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         VStack(spacing: Constants.spacing) {
             ProgressView()
             Text(Constants.loadingText)
-                .font(AppFonts.caption)
-                .foregroundStyle(AppColors.textSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var emptyView: some View {
-        VStack(spacing: Constants.spacing) {
-            Image(systemName: Constants.emptyIcon)
-                .resizable()
-                .scaledToFit()
-                .frame(width: Constants.emptyIconSize, height: Constants.emptyIconSize)
-                .foregroundStyle(AppColors.textSecondary)
-            Text(Constants.emptyTitle)
-                .font(AppFonts.title)
-                .foregroundStyle(AppColors.textPrimary)
-            Text(Constants.emptySubtitle)
                 .font(AppFonts.caption)
                 .foregroundStyle(AppColors.textSecondary)
         }

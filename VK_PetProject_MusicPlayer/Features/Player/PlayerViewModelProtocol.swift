@@ -7,12 +7,13 @@
 
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 protocol PlayerViewModelProtocol: ObservableObject {
     var title: String { get }
     var artist: String { get }
-    var artworkColor: String { get }
+    var artworkColor: Color { get }
     var isPlaying: Bool { get }
     var progress: Double { get }
     var currentTimeText: String { get }

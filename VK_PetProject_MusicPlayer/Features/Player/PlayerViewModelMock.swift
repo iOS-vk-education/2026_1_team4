@@ -7,13 +7,14 @@
 
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 final class PlayerViewModelMock: PlayerViewModelProtocol {
     private enum Constants {
         static let title = "Blinding Lights"
         static let artist = "The Weeknd"
-        static let artworkColor = "red"
+        static let artworkColor = Color.red
         static let progress = 0.35
         static let currentTimeText = "1:10"
         static let durationText = "3:22"
@@ -24,7 +25,7 @@ final class PlayerViewModelMock: PlayerViewModelProtocol {
 
     let title: String
     let artist: String
-    let artworkColor: String
+    let artworkColor: Color
 
     var currentTimeText: String { currentTimeTextValue }
     var durationText: String { durationTextValue }
@@ -35,7 +36,7 @@ final class PlayerViewModelMock: PlayerViewModelProtocol {
     init(
         title: String = Constants.title,
         artist: String = Constants.artist,
-        artworkColor: String = Constants.artworkColor,
+        artworkColor: Color = Constants.artworkColor,
         isPlaying: Bool = true,
         progress: Double = Constants.progress,
         currentTimeText: String = Constants.currentTimeText,

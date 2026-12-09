@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import Combine
 
 private enum Constants {
     static let artworkSize: CGFloat = 48
@@ -56,21 +55,44 @@ struct TrackRowView: View {
     }
 
     private var artwork: some View {
-        RoundedRectangle(cornerRadius: Constants.artworkRadius)
-            .fill(AppColors.artworkPlaceholder)
-            .frame(width: Constants.artworkSize, height: Constants.artworkSize)
-            .overlay {
-                if let artworkName = track.artworkName {
-                    Image(artworkName)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: Constants.artworkIcon)
-                        .font(.system(size: Constants.artworkIconSize))
-                        .foregroundStyle(AppColors.textSecondary)
+        Group {
+            switch track.artwork {
+            case .remote(let url):
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .empty:
+                        placeholderView
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    case .failure:
+                        placeholderView
+                    @unknown default:
+                        placeholderView
+                    }
                 }
+
+            case .asset(let name):
+                Image(name)
+                    .resizable()
+                    .scaledToFill()
+
+            case .placeholder:
+                placeholderView
             }
-            .clipShape(RoundedRectangle(cornerRadius: Constants.artworkRadius))
+        }
+        .frame(width: Constants.artworkSize, height: Constants.artworkSize)
+        .clipShape(RoundedRectangle(cornerRadius: Constants.artworkRadius))
+    }
+
+    private var placeholderView: some View {
+        ZStack {
+            track.artworkColor
+            Image(systemName: Constants.artworkIcon)
+                .font(.system(size: Constants.artworkIconSize))
+                .foregroundStyle(.white.opacity(0.9))
+        }
     }
 }
 

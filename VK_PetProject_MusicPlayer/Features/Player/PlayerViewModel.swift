@@ -7,6 +7,7 @@
 
 import Foundation
 import Combine
+import SwiftUI
 
 @MainActor
 final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
@@ -17,7 +18,7 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
 
     var title: String { track.title }
     var artist: String { track.artist }
-    var artworkColor: String { track.artworkColor }
+    var artworkColor: Color { track.artworkColor }
 
     var progress: Double {
         if let scrubProgress { return scrubProgress }

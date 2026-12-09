@@ -6,28 +6,43 @@
 //
 
 import Foundation
+import SwiftUI
+
+enum TrackArtwork: Hashable, Sendable {
+    case remote(URL) // берем из API
+    case asset(String)    // из ассетов
+    case placeholder(Color) // иконка + цвет
+}
 
 struct Track: Identifiable, Equatable, Sendable {
     let id: UUID
     let title: String
     let artist: String
     let duration: TimeInterval
-    let artworkColor: String
-    let artworkName: String?
+    let artworkColor: Color
+    let artwork: TrackArtwork
 
     init(
         id: UUID = UUID(),
         title: String,
         artist: String,
         duration: TimeInterval,
-        artworkColor: String,
-        artworkName: String? = nil
+        artworkColor: Color,
+        artworkName: String? = nil,
+        artworkURL: URL? = nil
     ) {
         self.id = id
         self.title = title
         self.artist = artist
         self.duration = duration
         self.artworkColor = artworkColor
-        self.artworkName = artworkName
+        
+        if let url = artworkURL {
+            self.artwork = .remote(url)
+        } else if let name = artworkName {
+            self.artwork = .asset(name)
+        } else {
+            self.artwork = .placeholder(artworkColor)
+        }
     }
 }

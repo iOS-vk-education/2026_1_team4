@@ -85,7 +85,7 @@ struct TrackListViewModelTests {
 
         let removed = Track.samples[0]
         sut.selectForDeletion(removed)
-        sut.confirmDeletion()
+        await sut.confirmDeletion()
 
         guard case .content(let tracks) = sut.state else {
             Issue.record("Ожидали .content, получили \(sut.state)")
@@ -106,7 +106,7 @@ struct TrackListViewModelTests {
         Track.samples.forEach { sut.toggleSelection(for: $0) }
         #expect(sut.selectedTrackIDs == Set(Track.samples.map(\.id)))
 
-        sut.confirmDeletion()
+        await sut.confirmDeletion()
 
         #expect(sut.state == .empty)
         #expect(sut.selectedTrackIDs.isEmpty)

@@ -21,6 +21,21 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
 
     func loadTracks() async {}
 
+    func addDemoTrack() async {
+        guard let sample = Track.samples.first else { return }
+        let track = Track(
+            title: sample.title,
+            artist: sample.artist,
+            duration: sample.duration,
+            artworkColor: sample.artworkColor
+        )
+        if case .content(let tracks) = state {
+            state = .content(tracks + [track])
+        } else {
+            state = .content([track])
+        }
+    }
+
     func didSelectTrack(_ track: Track) {
         selectedTrack = track
     }
@@ -52,7 +67,7 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
         selectedTrackIDs = []
     }
 
-    func confirmDeletion() {
+    func confirmDeletion() async {
         let ids = selectedTrackIDs
         selectedTrackIDs = []
 

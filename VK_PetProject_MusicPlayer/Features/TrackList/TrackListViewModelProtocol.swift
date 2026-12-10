@@ -16,6 +16,7 @@ protocol TrackListViewModelProtocol: ObservableObject, AnyObject {
     var selectedTrackIDs: Set<Track.ID> { get }
 
     func loadTracks() async
+    func addDemoTrack() async
     func didSelectTrack(_ track: Track)
     func clearSelection()
 
@@ -24,5 +25,5 @@ protocol TrackListViewModelProtocol: ObservableObject, AnyObject {
 
     func selectForDeletion(_ track: Track)
     func clearSelectedTracks()
-    func confirmDeletion()
+    func confirmDeletion() async
 }

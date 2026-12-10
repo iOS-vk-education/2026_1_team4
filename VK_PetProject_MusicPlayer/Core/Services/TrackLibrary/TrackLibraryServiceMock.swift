@@ -26,6 +26,7 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
     var result: Result<[Track], ServiceError>
     var delay: Duration
     var fetchCallCount = 0
+    var importedTracks: [Track] = []
 
     init(result: Result<[Track], ServiceError> = .success(Track.samples), delay: Duration = .seconds(1)) {
         self.result = result
@@ -38,5 +39,25 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
             try? await Task.sleep(for: delay)
         }
         return result
+    }
+
+    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
+        switch result {
+        case .success(let tracks):
+            result = .success(tracks + importedTracks)
+            return .success(importedTracks)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
+        switch result {
+        case .success(let tracks):
+            result = .success(tracks.filter { !ids.contains($0.id) })
+            return .success(())
+        case .failure(let error):
+            return .failure(error)
+        }
     }
 }

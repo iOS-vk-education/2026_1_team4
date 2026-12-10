@@ -12,6 +12,7 @@
   },
   "files": [
     { "path": "README.md", "target-membership": [ "VK_PetProject_MusicPlayer/resources" ] },
+    { "path": "music.mp3", "target-membership": [ "VK_PetProject_MusicPlayer/resources" ] },
     { "kind": "folder", "path": "VK_PetProject_MusicPlayer", "target-membership": [ "VK_PetProject_MusicPlayer" ] },
     { "kind": "folder", "path": "VK_PetProject_MusicPlayerTests", "target-membership": [ "VK_PetProject_MusicPlayerTests" ] },
     {

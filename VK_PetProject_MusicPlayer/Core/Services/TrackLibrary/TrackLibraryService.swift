@@ -1,0 +1,218 @@
+//
+//  TrackLibraryService.swift
+//  VK_PetProject_MusicPlayer
+//
+//  Created by Daniil Sukhanov on 11.12.2026.
+//
+
+import Foundation
+import AVFoundation
+import CoreMedia
+
+@MainActor
+final class TrackLibraryService: TrackLibraryServiceProtocol {
+    enum ServiceError: LocalizedError, Equatable {
+        case storageUnavailable
+        case importFailed
+        case deleteFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .storageUnavailable:
+                return "Не удалось прочитать библиотеку."
+            case .importFailed:
+                return "Не удалось добавить треки в библиотеку."
+            case .deleteFailed:
+                return "Не удалось удалить треки."
+            }
+        }
+    }
+
+    private let rootURL: URL
+    private var records: [StoredTrack] = []
+
+    init(rootURL: URL) {
+        self.rootURL = rootURL
+    }
+
+    func fetch() async -> Result<[Track], ServiceError> {
+        do {
+            let loaded = try await FileStorage.loadRecords(rootURL: rootURL)
+            records = loaded
+            return .success(loaded.map { makeTrack(from: $0) })
+        } catch {
+            return .failure(.storageUnavailable)
+        }
+    }
+
+    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
+        guard !urls.isEmpty else { return .success([]) }
+
+        let current: [StoredTrack]
+        do {
+            current = try await FileStorage.loadRecords(rootURL: rootURL)
+        } catch {
+            return .failure(.storageUnavailable)
+        }
+
+        var imported: [StoredTrack] = []
+        for url in urls {
+            // Без security-scoped доступа файл из «Файлов» не скопируется.
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess { url.stopAccessingSecurityScopedResource() }
+            }
+            guard let record = try? await FileStorage.importTrack(from: url, rootURL: rootURL) else { continue }
+            imported.append(record)
+        }
+        guard !imported.isEmpty else { return .failure(.importFailed) }
+
+        let updated = current + imported
+        do {
+            try await FileStorage.saveRecords(updated, rootURL: rootURL)
+        } catch {
+            try? await FileStorage.removeFiles(imported.map(\.relativePath), rootURL: rootURL)
+            return .failure(.importFailed)
+        }
+        records = updated
+        return .success(imported.map { makeTrack(from: $0) })
+    }
+
+    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
+        guard !ids.isEmpty else { return .success(()) }
+
+        do {
+            let current = try await FileStorage.loadRecords(rootURL: rootURL)
+            let removed = current.filter { ids.contains($0.id) }
+            let remaining = current.filter { !ids.contains($0.id) }
+
+            // Сначала манифест, потом файлы: сбой удаления файла не вернёт трек в список.
+            try await FileStorage.saveRecords(remaining, rootURL: rootURL)
+            try? await FileStorage.removeFiles(removed.map(\.relativePath), rootURL: rootURL)
+
+            records = remaining
+            return .success(())
+        } catch {
+            return .failure(.deleteFailed)
+        }
+    }
+
+    func fileURL(for id: Track.ID) -> URL? {
+        guard let record = records.first(where: { $0.id == id }) else { return nil }
+        return rootURL.appendingPathComponent(record.relativePath)
+    }
+
+    private func makeTrack(from record: StoredTrack) -> Track {
+        Track(
+            id: record.id,
+            title: record.title,
+            artist: record.artist,
+            duration: record.duration,
+            artworkColor: AppColors.artworkPlaceholder
+        )
+    }
+}
+
+// MARK: - Запись манифеста
+
+private nonisolated struct StoredTrack: Codable, Sendable {
+    let id: UUID
+    let relativePath: String
+    let title: String
+    let artist: String
+    let duration: TimeInterval
+}
+
+// MARK: - Файловые операции
+
+private nonisolated enum FileStorage {
+    static let manifestName = "library.json"
+    static let audioDirectoryName = "Audio"
+    static let fallbackExtension = "m4a"
+    static let unknownArtist = "Неизвестный исполнитель"
+
+    @concurrent
+    static func loadRecords(rootURL: URL) async throws -> [StoredTrack] {
+        let manifestURL = rootURL.appendingPathComponent(manifestName)
+        guard FileManager.default.fileExists(atPath: manifestURL.path) else { return [] }
+
+        let data = try Data(contentsOf: manifestURL)
+        let records = try JSONDecoder().decode([StoredTrack].self, from: data)
+        return records.filter { record in
+            FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(record.relativePath).path)
+        }
+    }
+
+    @concurrent
+    static func saveRecords(_ records: [StoredTrack], rootURL: URL) async throws {
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(records)
+        try data.write(to: rootURL.appendingPathComponent(manifestName), options: .atomic)
+    }
+
+    @concurrent
+    static func importTrack(from sourceURL: URL, rootURL: URL) async throws -> StoredTrack {
+        let audioDirectory = rootURL.appendingPathComponent(audioDirectoryName, isDirectory: true)
+        try FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+
+        let id = UUID()
+        let pathExtension = sourceURL.pathExtension.isEmpty ? fallbackExtension : sourceURL.pathExtension
+        let relativePath = "\(audioDirectoryName)/\(id.uuidString).\(pathExtension)"
+        let destinationURL = rootURL.appendingPathComponent(relativePath)
+
+        // Копия, не перемещение: исходный файл остаётся на месте.
+        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+
+        do {
+            let metadata = try await readMetadata(at: destinationURL)
+            return StoredTrack(
+                id: id,
+                relativePath: relativePath,
+                title: metadata.title ?? sourceURL.deletingPathExtension().lastPathComponent,
+                artist: metadata.artist ?? unknownArtist,
+                duration: metadata.duration
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: destinationURL)
+            throw error
+        }
+    }
+
+    @concurrent
+    static func removeFiles(_ relativePaths: [String], rootURL: URL) async throws {
+        for relativePath in relativePaths {
+            let url = rootURL.appendingPathComponent(relativePath)
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            try FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private struct Metadata: Sendable {
+        let title: String?
+        let artist: String?
+        let duration: TimeInterval
+    }
+
+    private static func readMetadata(at url: URL) async throws -> Metadata {
+        let asset = AVURLAsset(url: url)
+        let seconds = try await asset.load(.duration).seconds
+        let commonMetadata = try await asset.load(.commonMetadata)
+
+        var title: String?
+        var artist: String?
+        for item in commonMetadata {
+            guard let key = item.commonKey else { continue }
+            if key == .commonKeyTitle {
+                title = try await item.load(.stringValue)
+            } else if key == .commonKeyArtist {
+                artist = try await item.load(.stringValue)
+            }
+        }
+
+        return Metadata(
+            title: title.flatMap { $0.isEmpty ? nil : $0 },
+            artist: artist.flatMap { $0.isEmpty ? nil : $0 },
+            duration: seconds.isFinite ? max(0, seconds) : 0
+        )
+    }
+}

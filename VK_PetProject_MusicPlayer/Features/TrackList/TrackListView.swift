@@ -12,6 +12,8 @@ import Foundation
 private enum Constants {
     static let title = "Библиотека"
     static let selectionTitleFormat = "Выбрано: %d"
+    static let addTitle = "Добавить"
+    static let addIcon = "plus"
     static let selectTitle = "Выбрать"
     static let doneTitle = "Готово"
     static let deleteTitle = "Удалить"
@@ -87,6 +89,16 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        if showsAddButton {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await viewModel.addDemoTrack() }
+                } label: {
+                    Image(systemName: Constants.addIcon)
+                }
+                .accessibilityLabel(Constants.addTitle)
+            }
+        }
         if isContentState {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(viewModel.isSelectionMode ? Constants.doneTitle : Constants.selectTitle) {
@@ -111,6 +123,14 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     private var isContentState: Bool {
         if case .content = viewModel.state { return true }
         return false
+    }
+
+    private var showsAddButton: Bool {
+        guard !viewModel.isSelectionMode else { return false }
+        switch viewModel.state {
+        case .content, .empty: return true
+        case .loading, .error: return false
+        }
     }
 
     // MARK: - Состояния
@@ -186,6 +206,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .animation(.easeInOut(duration: Constants.deletionAnimationDuration), value: tracks)
     }
 
     // MARK: - Действия
@@ -216,9 +237,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     }
 
     private func confirmDeletion() {
-        withAnimation(.easeInOut(duration: Constants.deletionAnimationDuration)) {
-            viewModel.confirmDeletion()
-        }
+        Task { await viewModel.confirmDeletion() }
     }
 }
 

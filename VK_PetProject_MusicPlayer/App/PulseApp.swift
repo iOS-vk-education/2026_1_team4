@@ -7,10 +7,15 @@
 
 import SwiftUI
 import Combine
+import Foundation
 
 @main
 struct PulseApp: App {
-    private let libraryService = TrackLibraryServiceMock()
+    private let libraryService = TrackLibraryService(
+        rootURL: FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("TrackLibrary", isDirectory: true)
+    )
     private let playerService: any PlayerServiceProtocol = PlayerServiceMock()
 
     var body: some Scene {

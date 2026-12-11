@@ -8,11 +8,12 @@
 import SwiftUI
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 private enum Constants {
     static let title = "Библиотека"
     static let selectionTitleFormat = "Выбрано: %d"
-    static let addTitle = "Добавить"
+    static let addTitle = "Добавить MP3"
     static let addIcon = "plus"
     static let selectTitle = "Выбрать"
     static let doneTitle = "Готово"
@@ -22,6 +23,8 @@ private enum Constants {
     static let deleteConfirmationTitle = "Удалить треки?"
     static let deleteConfirmationMessage = "Треки будут удалены из библиотеки. Отменить это действие нельзя."
     static let cancelTitle = "Отмена"
+    static let importErrorTitle = "Ошибка импорта"
+    static let okTitle = "OK"
     static let loadingText = "Загружаем треки…"
     static let emptyTitle = "Пока пусто"
     static let emptySubtitle = "Треки не найдены"
@@ -40,6 +43,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
     private let playerService: any PlayerServiceProtocol
     @State private var isDeleteAlertPresented = false
+    @State private var isImporterPresented = false
 
     init(viewModel: VM, playerService: any PlayerServiceProtocol) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -69,6 +73,18 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         } message: {
             Text(Constants.deleteConfirmationMessage)
         }
+        .fileImporter(
+            isPresented: $isImporterPresented,
+            allowedContentTypes: [.mp3],
+            allowsMultipleSelection: false
+        ) { result in
+            Task { await viewModel.handleImportSelection(result) }
+        }
+        .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
+            Button(Constants.okTitle, role: .cancel) {}
+        } message: {
+            Text(viewModel.importErrorMessage ?? "")
+        }
     }
 
     private var navigationTitle: String {
@@ -85,6 +101,15 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         )
     }
 
+    private var isImportErrorPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.importErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissImportError() }
+            }
+        )
+    }
+
     // MARK: - Навигация
 
     @ToolbarContentBuilder
@@ -92,7 +117,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         if showsAddButton {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    Task { await viewModel.addDemoTrack() }
+                    isImporterPresented = true
                 } label: {
                     Image(systemName: Constants.addIcon)
                 }

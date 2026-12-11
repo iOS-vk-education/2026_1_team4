@@ -35,26 +35,22 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         self.rootURL = rootURL
     }
 
-    func fetch() async -> Result<[Track], ServiceError> {
+    func fetch() async throws -> [Track] {
         do {
-            let loaded = try await FileStorage.loadRecords(rootURL: rootURL)
+            let loaded = try await Task.detached {
+                try FileStorage.readManifest(rootURL: self.rootURL)
+            }.value
             records = loaded
-            return .success(loaded.map { makeTrack(from: $0) })
+            return loaded.map { makeTrack(from: $0) }
         } catch {
-            return .failure(.storageUnavailable)
+            throw ServiceError.storageUnavailable
         }
     }
 
-    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
-        guard !urls.isEmpty else { return .success([]) }
+    func importTracks(from urls: [URL]) async throws -> [Track] {
+        guard !urls.isEmpty else { return [] }
 
-        let current: [StoredTrack]
-        do {
-            current = try await FileStorage.loadRecords(rootURL: rootURL)
-        } catch {
-            return .failure(.storageUnavailable)
-        }
-
+        // Копирование MP3 и чтение метаданных — до блокировки: внутри withLock не будет await.
         var imported: [StoredTrack] = []
         for url in urls {
             // Без security-scoped доступа файл из «Файлов» не скопируется.
@@ -65,35 +61,27 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             guard let record = try? await FileStorage.importTrack(from: url, rootURL: rootURL) else { continue }
             imported.append(record)
         }
-        guard !imported.isEmpty else { return .failure(.importFailed) }
+        guard !imported.isEmpty else { throw ServiceError.importFailed }
 
-        let updated = current + imported
         do {
-            try await FileStorage.saveRecords(updated, rootURL: rootURL)
+            records = try FileStorage.adding(imported, rootURL: rootURL)
         } catch {
             try? await FileStorage.removeFiles(imported.map(\.relativePath), rootURL: rootURL)
-            return .failure(.importFailed)
+            throw ServiceError.importFailed
         }
-        records = updated
-        return .success(imported.map { makeTrack(from: $0) })
+        return imported.map { makeTrack(from: $0) }
     }
 
-    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
-        guard !ids.isEmpty else { return .success(()) }
+    func delete(ids: Set<Track.ID>) async throws {
+        guard !ids.isEmpty else { return }
 
         do {
-            let current = try await FileStorage.loadRecords(rootURL: rootURL)
-            let removed = current.filter { ids.contains($0.id) }
-            let remaining = current.filter { !ids.contains($0.id) }
-
+            let result = try FileStorage.removing(ids: ids, rootURL: rootURL)
+            records = result.remaining
             // Сначала манифест, потом файлы: сбой удаления файла не вернёт трек в список.
-            try await FileStorage.saveRecords(remaining, rootURL: rootURL)
-            try? await FileStorage.removeFiles(removed.map(\.relativePath), rootURL: rootURL)
-
-            records = remaining
-            return .success(())
+            try? await FileStorage.removeFiles(result.removedPaths, rootURL: rootURL)
         } catch {
-            return .failure(.deleteFailed)
+            throw ServiceError.deleteFailed
         }
     }
 
@@ -131,8 +119,9 @@ private nonisolated enum FileStorage {
     static let fallbackExtension = "m4a"
     static let unknownArtist = "Неизвестный исполнитель"
 
-    @concurrent
-    static func loadRecords(rootURL: URL) async throws -> [StoredTrack] {
+    static let manifestLock = NSLock()
+
+    static func readManifest(rootURL: URL) throws -> [StoredTrack] {
         let manifestURL = rootURL.appendingPathComponent(manifestName)
         guard FileManager.default.fileExists(atPath: manifestURL.path) else { return [] }
 
@@ -143,11 +132,29 @@ private nonisolated enum FileStorage {
         }
     }
 
-    @concurrent
-    static func saveRecords(_ records: [StoredTrack], rootURL: URL) async throws {
+    static func writeManifest(_ records: [StoredTrack], rootURL: URL) throws {
         try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(records)
         try data.write(to: rootURL.appendingPathComponent(manifestName), options: .atomic)
+    }
+
+    static func adding(_ newRecords: [StoredTrack], rootURL: URL) throws -> [StoredTrack] {
+        try manifestLock.withLock {
+            var current = try readManifest(rootURL: rootURL)
+            current += newRecords
+            try writeManifest(current, rootURL: rootURL)
+            return current
+        }
+    }
+
+    static func removing(ids: Set<UUID>, rootURL: URL) throws -> (remaining: [StoredTrack], removedPaths: [String]) {
+        try manifestLock.withLock {
+            let current = try readManifest(rootURL: rootURL)
+            let removed = current.filter { ids.contains($0.id) }
+            let remaining = current.filter { !ids.contains($0.id) }
+            try writeManifest(remaining, rootURL: rootURL)
+            return (remaining, removed.map(\.relativePath))
+        }
     }
 
     @concurrent
@@ -160,7 +167,6 @@ private nonisolated enum FileStorage {
         let relativePath = "\(audioDirectoryName)/\(id.uuidString).\(pathExtension)"
         let destinationURL = rootURL.appendingPathComponent(relativePath)
 
-        // Копия, не перемещение: исходный файл остаётся на месте.
         try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
 
         do {

@@ -35,24 +35,24 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         self.rootURL = rootURL
     }
 
-    func fetch() async -> Result<[Track], ServiceError> {
+    func fetch() async throws -> [Track] {
         do {
             let loaded = try await FileStorage.loadRecords(rootURL: rootURL)
             records = loaded
-            return .success(loaded.map { makeTrack(from: $0) })
+            return loaded.map { makeTrack(from: $0) }
         } catch {
-            return .failure(.storageUnavailable)
+            throw ServiceError.storageUnavailable
         }
     }
 
-    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
-        guard !urls.isEmpty else { return .success([]) }
+    func importTracks(from urls: [URL]) async throws -> [Track] {
+        guard !urls.isEmpty else { return [] }
 
         let current: [StoredTrack]
         do {
             current = try await FileStorage.loadRecords(rootURL: rootURL)
         } catch {
-            return .failure(.storageUnavailable)
+            throw ServiceError.storageUnavailable
         }
 
         var imported: [StoredTrack] = []
@@ -65,21 +65,21 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             guard let record = try? await FileStorage.importTrack(from: url, rootURL: rootURL) else { continue }
             imported.append(record)
         }
-        guard !imported.isEmpty else { return .failure(.importFailed) }
+        guard !imported.isEmpty else { throw ServiceError.importFailed }
 
         let updated = current + imported
         do {
             try await FileStorage.saveRecords(updated, rootURL: rootURL)
         } catch {
             try? await FileStorage.removeFiles(imported.map(\.relativePath), rootURL: rootURL)
-            return .failure(.importFailed)
+            throw ServiceError.importFailed
         }
         records = updated
-        return .success(imported.map { makeTrack(from: $0) })
+        return imported.map { makeTrack(from: $0) }
     }
 
-    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
-        guard !ids.isEmpty else { return .success(()) }
+    func delete(ids: Set<Track.ID>) async throws {
+        guard !ids.isEmpty else { return }
 
         do {
             let current = try await FileStorage.loadRecords(rootURL: rootURL)
@@ -91,9 +91,8 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             try? await FileStorage.removeFiles(removed.map(\.relativePath), rootURL: rootURL)
 
             records = remaining
-            return .success(())
         } catch {
-            return .failure(.deleteFailed)
+            throw ServiceError.deleteFailed
         }
     }
 
@@ -160,7 +159,6 @@ private nonisolated enum FileStorage {
         let relativePath = "\(audioDirectoryName)/\(id.uuidString).\(pathExtension)"
         let destinationURL = rootURL.appendingPathComponent(relativePath)
 
-        // Копия, не перемещение: исходный файл остаётся на месте.
         try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
 
         do {

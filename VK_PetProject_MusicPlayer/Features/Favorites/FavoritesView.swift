@@ -9,14 +9,16 @@ private enum Constants {
 
 struct FavoritesView: View {
     private let tracks: [Track]
+    private let onPlayTrack: ((Track) -> Void)?
 
-    init(tracks: [Track]) {
+    init(tracks: [Track], onPlayTrack: ((Track) -> Void)? = nil) {
         self.tracks = tracks
+        self.onPlayTrack = onPlayTrack
     }
 
     var body: some View {
         List(tracks) { track in
-            TrackRowView(track: track, isSelected: false)
+            row(for: track)
                 .listRowBackground(AppColors.surface)
                 .listRowSeparatorTint(AppColors.separator)
         }
@@ -35,11 +37,25 @@ struct FavoritesView: View {
         .navigationTitle(Constants.title)
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    @ViewBuilder
+    private func row(for track: Track) -> some View {
+        if let onPlayTrack {
+            Button {
+                onPlayTrack(track)
+            } label: {
+                TrackRowView(track: track, isSelected: false)
+            }
+            .buttonStyle(.plain)
+        } else {
+            TrackRowView(track: track, isSelected: false)
+        }
+    }
 }
 
 #Preview("Избранное") {
     NavigationStack {
-        FavoritesView(tracks: Array(Track.samples))
+        FavoritesView(tracks: Array(Track.samples), onPlayTrack: { _ in })
     }
 }
 

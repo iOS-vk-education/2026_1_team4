@@ -16,12 +16,13 @@ struct PulseApp: App {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TrackLibrary", isDirectory: true)
     )
-    private let playerService: any PlayerServiceProtocol = PlayerServiceMock()
+
+    private let playerService = PlayerServiceMock()
 
     var body: some Scene {
         WindowGroup {
-            TrackListView(
-                viewModel: TrackListViewModel(libraryService: libraryService),
+            MainTabView(
+                libraryService: libraryService,
                 playerService: playerService
             )
         }

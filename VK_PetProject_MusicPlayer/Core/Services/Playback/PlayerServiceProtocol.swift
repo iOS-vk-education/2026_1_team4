@@ -12,6 +12,8 @@ import Combine
 protocol PlayerServiceProtocol: AnyObject {
     var state: PlaybackState? { get }
     var statePublisher: AnyPublisher<PlaybackState?, Never> { get }
+    /// Живая позиция воспроизведения — для skip-кнопок, не зависящая от частоты тиков.
+    var currentTime: TimeInterval { get }
 
     func load(track: Track)
     func play()

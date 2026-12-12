@@ -14,19 +14,17 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
     @Published private(set) var isPlaying = false
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var scrubProgress: Double?
 
     var title: String { track.title }
     var artist: String { track.artist }
     var artworkColor: Color { track.artworkColor }
 
     var progress: Double {
-        if let scrubProgress { return scrubProgress }
-        return duration > 0 ? currentTime / duration : 0
+        duration > 0 ? currentTime / duration : 0
     }
 
     var currentTimeText: String {
-        (scrubProgress.map { $0 * duration } ?? currentTime).formattedTimecode()
+        currentTime.formattedTimecode()
     }
 
     var durationText: String { duration.formattedTimecode() }
@@ -67,22 +65,18 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
     }
 
     func backwardTapped() {
-        seek(to: currentTime - Constants.skipInterval)
+        // Позиция берётся у сервиса живьём, а не из @Published-кэша: кэш отстаёт от тиков.
+        seek(to: playerService.currentTime - Constants.skipInterval)
     }
 
     func forwardTapped() {
-        seek(to: currentTime + Constants.skipInterval)
+        seek(to: playerService.currentTime + Constants.skipInterval)
     }
 
     func scrubChanged(_ progress: Double) {
-        scrubProgress = min(max(0, progress), 1)
-    }
-
-    func scrubEnded() {
-        guard let progress = scrubProgress else { return }
-        // Сначала снимаем жест, иначе apply(state) пропустит обновление времени.
-        scrubProgress = nil
-        playerService.seek(to: progress * duration)
+        // Живой seek на каждое изменение: позиция и слайдер приходят из одного источника,
+        // без отдельного состояния жеста, которое можно рассинхронизить.
+        seek(to: min(max(0, progress), 1) * duration)
     }
 
     private func seek(to time: TimeInterval) {
@@ -92,9 +86,7 @@ final class PlayerViewModel: ObservableObject, PlayerViewModelProtocol {
     private func apply(_ state: PlaybackState) {
         isPlaying = state.isPlaying
         duration = state.duration
-        if scrubProgress == nil {
-            currentTime = state.currentTime
-        }
+        currentTime = state.currentTime
     }
 
     private enum Constants {

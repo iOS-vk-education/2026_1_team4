@@ -12,6 +12,7 @@ import Combine
 final class PlayerServiceMock: PlayerServiceProtocol {
     @Published private(set) var state: PlaybackState?
     var statePublisher: AnyPublisher<PlaybackState?, Never> { $state.eraseToAnyPublisher() }
+    var currentTime: TimeInterval { state?.currentTime ?? 0 }
 
     private var tickTask: Task<Void, Never>?
 

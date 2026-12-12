@@ -34,8 +34,7 @@ struct PlayerView<VM: PlayerViewModelProtocol>: View {
                     progress: viewModel.progress,
                     currentTimeText: viewModel.currentTimeText,
                     durationText: viewModel.durationText,
-                    onScrubChanged: viewModel.scrubChanged,
-                    onScrubEnded: viewModel.scrubEnded
+                    onScrubChanged: viewModel.scrubChanged
                 )
                 PlayerControlsView(
                     isPlaying: viewModel.isPlaying,

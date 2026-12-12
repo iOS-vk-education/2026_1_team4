@@ -1,0 +1,453 @@
+Xcode version: 27.2 (27B52)
+18:26:43.064 xcodebuild[11294:192697] Beginning test session VK_PetProject_MusicPlayerTests-9FA797E3-0AD6-47EA-9347-EBDAB52EED60 at 2026-12-12 18:26:43.062 on target <DVTiPhoneSimulator: 0x7ace821000> {
+		SimDevice: iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutdown)
+} (27.2 (24B8117))
+18:26:43.064 xcodebuild[11294:192697] 	/Applications/Xcode-27.2.0.app/Contents/Developer/usr/bin/xcodebuild
+test
+-project
+VK_PetProject_MusicPlayer.xcodeproj
+-scheme
+VK_PetProject_MusicPlayer
+-destination
+platform=iOS Simulator,name=iPhone 17
+-derivedDataPath
+.tmp/dd
+-only-testing:VK_PetProject_MusicPlayerTests/PlayerServiceTests
+18:26:43.067 xcodebuild[11294:192697] Test standard output and standard error is at /Users/daniilsuhanov/Electronics/2026_1_team4/.tmp/dd/Logs/Test/Test-VK_PetProject_MusicPlayer-2026.12.12_18-26-30-+0300.xcresult/Staging/1_Test/Diagnostics/VK_PetProject_MusicPlayerTests-BE5583CC-EB79-41AD-B244-D93F9D350DD5-Configuration-Test Scheme Action-Iteration-1/VK_PetProject_MusicPlayerTests-4B663DE2-7CDF-4210-9B76-B7C14E7F4BA7/StandardOutputAndStandardError.txt
+18:26:44.372 xcodebuild[11294:192759] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.372 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    notification = "availableDevices_changed";
+}
+18:26:44.373 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.447 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.448 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.448 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.448 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.448 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:44.448 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booting)";
+    "last_used_at" = "2026-12-12 15:26:44 +0000";
+    "new_state" = 2;
+    notification = "device_state";
+    "prev_state" = 1;
+}
+18:26:45.027 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    notification = "availableDevices_changed";
+}
+18:26:45.027 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.031 xcodebuild[11294:192763] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.048 xcodebuild[11294:192753] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was issued, 2 claims exist.
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.064 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.065 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.065 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.065 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.065 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.065 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Booted)";
+    "new_state" = 3;
+    notification = "device_state";
+    "prev_state" = 2;
+}
+18:26:45.066 xcodebuild[11294:192697] Setting up test runner session
+18:26:45.066 xcodebuild[11294:194088] Sim iPhone 17: Unregistering for sim device notification with token 5
+18:26:45.066 xcodebuild[11294:194088] Calling -[SimDevice getenv:error:] for TESTMANAGERD_SIM_SOCK
+18:26:45.066 xcodebuild[11294:192697] Registering/updating daemon-based crash report observer for process names (
+    xctest,
+    debugserver,
+    FrontBoard,
+    assertiond,
+    runningboardd,
+    SpringBoard,
+    testmanagerd,
+    backboardd,
+    DTServiceHub,
+    "VK_PetProject_MusicPlayer"
+)
+18:26:45.127 xcodebuild[11294:194088] Sim iPhone 17 has testmanagerd socket at /private/var/tmp/com.apple.launchd.YrG9FblT4Z/com.apple.testmanagerd.unix-domain.socket
+18:26:45.127 xcodebuild[11294:194088] Validating test connection socket path (/private/var/tmp/com.apple.launchd.YrG9FblT4Z/com.apple.testmanagerd.unix-domain.socket)
+18:26:45.127 xcodebuild[11294:194088] Constructing transport for test connection socket
+18:26:45.127 xcodebuild[11294:194088] Connected socket 32 to testmanagerd for Sim iPhone 17
+18:26:45.127 xcodebuild[11294:194015] Received connection for test runner session
+18:26:45.127 xcodebuild[11294:194015] Listening for proxy connection request from the test bundle
+18:26:45.127 xcodebuild[11294:192697] Test runner session acquired connection.
+18:26:45.127 xcodebuild[11294:194015] Initiating session with identifier: 9FA797E3-0AD6-47EA-9347-EBDAB52EED60
+18:26:53.894 xcodebuild[11294:192759] Got reply to session initiation request with identifier 9FA797E3-0AD6-47EA-9347-EBDAB52EED60 (error: (null))
+18:26:57.748 xcodebuild[11294:192697] Finished requesting crash reports. Continuing with testing.
+18:26:58.110 xcodebuild[11294:192697] Launch session started.
+18:26:58.221 xcodebuild[11294:194904] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was issued, 2 claims exist.
+18:26:58.245 xcodebuild[11294:192759] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was issued, 2 claims exist.
+18:26:58.245 xcodebuild[11294:192759] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Registered for sim device notification, got token 8
+18:26:58.246 xcodebuild[11294:192753] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Unregistering for sim device notification with token 8
+18:26:58.250 xcodebuild[11294:192753] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Installing app at path: /Users/daniilsuhanov/Electronics/2026_1_team4/.tmp/dd/Build/Products/Debug-iphonesimulator/VK_PetProject_MusicPlayer.app and options: {
+    SkipWatchAppInstall = 1;
+}
+18:27:09.936 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    notification = "availableDevices_changed";
+}
+18:27:09.936 xcodebuild[11294:195313] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:09.939 xcodebuild[11294:192697] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Received sim device notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.126 xcodebuild[11294:192697] /Users/daniilsuhanov/Library/Developer/CoreSimulator/Devices: Received sim device set notification: {
+    device = "iPhone 17 (5E2FC248-0CF8-48E7-B6FF-F882DEFF1407, iOS 27.2, Shutting Down)";
+    "new_state" = 4;
+    notification = "device_state";
+    "prev_state" = 3;
+}
+18:27:10.222 xcodebuild[11294:192753] 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407: Failed to install app at path: /Users/daniilsuhanov/Electronics/2026_1_team4/.tmp/dd/Build/Products/Debug-iphonesimulator/VK_PetProject_MusicPlayer.app and options: {
+    SkipWatchAppInstall = 1;
+} (error = Error Domain=NSMachErrorDomain Code=-308 "(ipc/mig) server died")
+18:27:10.274 xcodebuild[11294:192697] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was relinquished, 1 claims remain.
+18:27:10.274 xcodebuild[11294:192697] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was relinquished, 1 claims remain.
+18:27:10.275 xcodebuild[11294:192697] 📱<DVTiPhoneSimulator (0x7ace821000), iPhone 17, unknown class, 27.2 (24B8117), 5E2FC248-0CF8-48E7-B6FF-F882DEFF1407> claim LaunchSessionClaim_0x7acb94a100 on simulator was relinquished, 1 claims remain.
+18:27:10.275 xcodebuild[11294:192697] Launch session expired.
+18:27:10.275 xcodebuild[11294:192753] XCTHTestOperationStateMachine: Transitioning from state Initial to PendingFinalization
+18:27:10.279 xcodebuild[11294:192697] Requesting crash reporter synchronization
+18:27:10.282 xcodebuild[11294:192697] Test operation failure: Error Domain=XCTHTestOperationCoordinatorErrorDomain Code=4 "Failed to install or launch the test runner" UserInfo={NSLocalizedDescription=Failed to install or launch the test runner, NSUnderlyingError=0x7acbb64b70 {Error Domain=NSMachErrorDomain Code=-308 "(ipc/mig) server died" UserInfo={DVTAnalyticsEventNameKey=com.apple.dt.IDERunOperationWorkerFinished, DVTAnalyticsEventDictionaryKey={
+    "device_identifier" = "5E2FC248-0CF8-48E7-B6FF-F882DEFF1407";
+    "device_model" = "iPhone18,3";
+    "device_osBuild" = "27.2 (24B8117)";
+    "device_osBuild_monotonic" = 24001117008000000;
+    "device_os_variant" = 1;
+    "device_platform" = "com.apple.platform.iphonesimulator";
+    "device_platform_family" = 2;
+    "device_reality" = 2;
+    "device_thinningType" = "iPhone18,3";
+    "device_transport" = 4;
+    "launchSession_initiator" = 1;
+    "launchSession_schemeCommand" = Test;
+    "launchSession_schemeCommand_enum" = 2;
+    "launchSession_targetArch" = arm64;
+    "launchSession_targetArch_enum" = 6;
+    "operation_duration_ms" = 12026;
+    "operation_errorCode" = "-308";
+    "operation_errorDomain" = NSMachErrorDomain;
+    "operation_errorWorker" = IDELaunchiPhoneSimulatorLauncher;
+    "operation_error_reportable" = 1;
+    "operation_name" = IDERunOperationWorkerGroup;
+    "param_consoleMode" = 0;
+    "param_debugger_attachToExtensions" = 0;
+    "param_debugger_attachToXPC" = 0;
+    "param_debugger_type" = 1;
+    "param_destination_isProxy" = 0;
+    "param_destination_platform" = "com.apple.platform.iphonesimulator";
+    "param_diag_MTE_enable" = 0;
+    "param_diag_MainThreadChecker_stopOnIssue" = 0;
+    "param_diag_MallocStackLogging_enableDuringAttach" = 0;
+    "param_diag_MallocStackLogging_enableForXPC" = 0;
+    "param_diag_allowLocationSimulation" = 1;
+    "param_diag_checker_mtc_enable" = 0;
+    "param_diag_checker_tpc_enable" = 1;
+    "param_diag_gpu_frameCapture_enable" = 3;
+    "param_diag_gpu_shaderValidation_enable" = 0;
+    "param_diag_gpu_validation_enable" = 1;
+    "param_diag_guardMalloc_enable" = 0;
+    "param_diag_memoryGraphOnResourceException" = 0;
+    "param_diag_queueDebugging_enable" = 0;
+    "param_diag_runtimeProfile_generate" = 1;
+    "param_diag_sanitizer_asan_enable" = 0;
+    "param_diag_sanitizer_mtasan_enable" = 0;
+    "param_diag_sanitizer_tsan_enable" = 0;
+    "param_diag_sanitizer_tsan_stopOnIssue" = 0;
+    "param_diag_sanitizer_ubsan_enable" = 0;
+    "param_diag_sanitizer_ubsan_stopOnIssue" = 0;
+    "param_diag_showNonLocalizedStrings" = 0;
+    "param_diag_viewDebugging_enabled" = 0;
+    "param_diag_viewDebugging_insertDylibOnLaunch" = 0;
+    "param_install_style" = 2;
+    "param_launcher_UID" = 2;
+    "param_launcher_allowDeviceSensorReplayData" = 0;
+    "param_launcher_kind" = 0;
+    "param_launcher_style" = 0;
+    "param_launcher_substyle" = 0;
+    "param_runnable_appExtensionHostRunMode" = 0;
+    "param_runnable_productType" = "com.apple.product-type.application";
+    "param_testing_launchedForTesting" = 1;
+    "param_testing_suppressSimulatorApp" = 1;
+    "param_testing_usingCLI" = 0;
+    "sdk_canonicalName" = "iphonesimulator27.2";
+    "sdk_osVersion" = "27.2";
+    "sdk_platformID" = 7;
+    "sdk_variant" = iphonesimulator;
+    "sdk_version_monotonic" = 24001118008000000;
+}, IDERunOperationFailingWorker=IDELaunchiPhoneSimulatorLauncher, DVTIssueReportingFunctionalityKey=1, DVTErrorCreationDateKey=2026-12-12 15:27:10 +0000}}}
+18:27:10.282 xcodebuild[11294:192697] _finishWithError:Error Domain=XCTHTestOperationCoordinatorErrorDomain Code=4 "Failed to install or launch the test runner" UserInfo={NSLocalizedDescription=Failed to install or launch the test runner, NSUnderlyingError=0x7acbb64b70 {Error Domain=NSMachErrorDomain Code=-308 "(ipc/mig) server died" UserInfo={DVTAnalyticsEventNameKey=com.apple.dt.IDERunOperationWorkerFinished, DVTAnalyticsEventDictionaryKey={
+    "device_identifier" = "5E2FC248-0CF8-48E7-B6FF-F882DEFF1407";
+    "device_model" = "iPhone18,3";
+    "device_osBuild" = "27.2 (24B8117)";
+    "device_osBuild_monotonic" = 24001117008000000;
+    "device_os_variant" = 1;
+    "device_platform" = "com.apple.platform.iphonesimulator";
+    "device_platform_family" = 2;
+    "device_reality" = 2;
+    "device_thinningType" = "iPhone18,3";
+    "device_transport" = 4;
+    "launchSession_initiator" = 1;
+    "launchSession_schemeCommand" = Test;
+    "launchSession_schemeCommand_enum" = 2;
+    "launchSession_targetArch" = arm64;
+    "launchSession_targetArch_enum" = 6;
+    "operation_duration_ms" = 12026;
+    "operation_errorCode" = "-308";
+    "operation_errorDomain" = NSMachErrorDomain;
+    "operation_errorWorker" = IDELaunchiPhoneSimulatorLauncher;
+    "operation_error_reportable" = 1;
+    "operation_name" = IDERunOperationWorkerGroup;
+    "param_consoleMode" = 0;
+    "param_debugger_attachToExtensions" = 0;
+    "param_debugger_attachToXPC" = 0;
+    "param_debugger_type" = 1;
+    "param_destination_isProxy" = 0;
+    "param_destination_platform" = "com.apple.platform.iphonesimulator";
+    "param_diag_MTE_enable" = 0;
+    "param_diag_MainThreadChecker_stopOnIssue" = 0;
+    "param_diag_MallocStackLogging_enableDuringAttach" = 0;
+    "param_diag_MallocStackLogging_enableForXPC" = 0;
+    "param_diag_allowLocationSimulation" = 1;
+    "param_diag_checker_mtc_enable" = 0;
+    "param_diag_checker_tpc_enable" = 1;
+    "param_diag_gpu_frameCapture_enable" = 3;
+    "param_diag_gpu_shaderValidation_enable" = 0;
+    "param_diag_gpu_validation_enable" = 1;
+    "param_diag_guardMalloc_enable" = 0;
+    "param_diag_memoryGraphOnResourceException" = 0;
+    "param_diag_queueDebugging_enable" = 0;
+    "param_diag_runtimeProfile_generate" = 1;
+    "param_diag_sanitizer_asan_enable" = 0;
+    "param_diag_sanitizer_mtasan_enable" = 0;
+    "param_diag_sanitizer_tsan_enable" = 0;
+    "param_diag_sanitizer_tsan_stopOnIssue" = 0;
+    "param_diag_sanitizer_ubsan_enable" = 0;
+    "param_diag_sanitizer_ubsan_stopOnIssue" = 0;
+    "param_diag_showNonLocalizedStrings" = 0;
+    "param_diag_viewDebugging_enabled" = 0;
+    "param_diag_viewDebugging_insertDylibOnLaunch" = 0;
+    "param_install_style" = 2;
+    "param_launcher_UID" = 2;
+    "param_launcher_allowDeviceSensorReplayData" = 0;
+    "param_launcher_kind" = 0;
+    "param_launcher_style" = 0;
+    "param_launcher_substyle" = 0;
+    "param_runnable_appExtensionHostRunMode" = 0;
+    "param_runnable_productType" = "com.apple.product-type.application";
+    "param_testing_launchedForTesting" = 1;
+    "param_testing_suppressSimulatorApp" = 1;
+    "param_testing_usingCLI" = 0;
+    "sdk_canonicalName" = "iphonesimulator27.2";
+    "sdk_osVersion" = "27.2";
+    "sdk_platformID" = 7;
+    "sdk_variant" = iphonesimulator;
+    "sdk_version_monotonic" = 24001118008000000;
+}, IDERunOperationFailingWorker=IDELaunchiPhoneSimulatorLauncher, DVTIssueReportingFunctionalityKey=1, DVTErrorCreationDateKey=2026-12-12 15:27:10 +0000}}}
+18:27:10.282 xcodebuild[11294:192697] Current state: testRunnerLaunchSessionHasFinishedReceivingData: NO, delegateBlockQueue.count: 0
+18:27:10.283 xcodebuild[11294:192697] <XCTHTestOperationCoordinator: 0x7acb94a400>: _considerFlushingDelegateBlockQueue - nothing to flush

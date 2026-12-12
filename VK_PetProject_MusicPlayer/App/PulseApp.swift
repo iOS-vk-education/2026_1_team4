@@ -23,13 +23,18 @@ struct PulseApp: App {
             .appendingPathComponent("PulseMemories", isDirectory: true)
     )
 
-    private let playerService = PlayerServiceMock()
+    private let playerService: PlayerService
 
     private let mediaLoader = PhotosMediaLoader()
 
     private let itunesNetwork = NetworkService()
 
     private let musicPreviewDownloader = URLSessionMusicPreviewDownloader()
+
+    init() {
+        // Реальный плеер вместо PlayerServiceMock: мок обновлял состояние, но звука не давал.
+        playerService = PlayerService(libraryService: libraryService)
+    }
 
     var body: some Scene {
         WindowGroup {

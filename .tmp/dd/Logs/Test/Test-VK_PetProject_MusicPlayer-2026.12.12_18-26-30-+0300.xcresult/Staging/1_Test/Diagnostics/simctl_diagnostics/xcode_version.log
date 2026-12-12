@@ -1,0 +1,124 @@
+DriverKit27.2.sdk - DriverKit 27.2 (driverkit27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/DriverKit.platform/Developer/SDKs/DriverKit27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/DriverKit.platform
+
+iPhoneOS27.2.sdk - iOS 27.2 (iphoneos27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/iPhoneOS.platform
+BuildID: 9BC1239E-CDE3-11F1-B37F-DCC5CD93ECB2
+ProductBuildVersion: 24B8118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: iPhone OS
+ProductVersion: 27.2
+
+iPhoneSimulator27.2.sdk - Simulator - iOS 27.2 (iphonesimulator27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/iPhoneSimulator.platform
+BuildID: 9BC1239E-CDE3-11F1-B37F-DCC5CD93ECB2
+ProductBuildVersion: 24B8118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: iPhone OS
+ProductVersion: 27.2
+
+MacOSX27.2.sdk - macOS 27.2 (macosx27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/MacOSX.platform
+BuildID: 0D3E4A50-C917-11F1-9AE8-0AC98652B6CA
+ProductBuildVersion: 26B118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: macOS
+ProductUserVisibleVersion: 27.2
+ProductVersion: 27.2
+iOSSupportVersion: 27.2
+
+MacOSX27.sdk - macOS 27.2 (macosx27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/MacOSX.platform
+BuildID: 0D3E4A50-C917-11F1-9AE8-0AC98652B6CA
+ProductBuildVersion: 26B118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: macOS
+ProductUserVisibleVersion: 27.2
+ProductVersion: 27.2
+iOSSupportVersion: 27.2
+
+AppleTVOS27.2.sdk - tvOS 27.2 (appletvos27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/AppleTVOS.platform
+BuildID: 7EFF4776-CCB3-11F1-97B2-92341E5CD583
+ProductBuildVersion: 24K122
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: Apple TVOS
+ProductVersion: 27.2
+
+AppleTVSimulator27.2.sdk - Simulator - tvOS 27.2 (appletvsimulator27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/AppleTVSimulator.platform/Developer/SDKs/AppleTVSimulator27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/AppleTVSimulator.platform
+BuildID: 7EFF4776-CCB3-11F1-97B2-92341E5CD583
+ProductBuildVersion: 24K122
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: Apple TVOS
+ProductVersion: 27.2
+
+XROS27.2.sdk - visionOS 27.2 (xros27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/XROS.platform/Developer/SDKs/XROS27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/XROS.platform
+BuildID: 8882328C-CCB2-11F1-803D-355B08F4C430
+ProductBuildVersion: 24N120
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: xrOS
+ProductVersion: 27.2
+iOSSupportVersion: 27.2
+
+XRSimulator27.2.sdk - Simulator - visionOS 27.2 (xrsimulator27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/XRSimulator.platform/Developer/SDKs/XRSimulator27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/XRSimulator.platform
+BuildID: 8882328C-CCB2-11F1-803D-355B08F4C430
+ProductBuildVersion: 24N120
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: xrOS
+ProductVersion: 27.2
+iOSSupportVersion: 27.2
+
+WatchOS27.2.sdk - watchOS 27.2 (watchos27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/WatchOS.platform/Developer/SDKs/WatchOS27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/WatchOS.platform
+BuildID: F6FF8C7E-CCB1-11F1-B9C1-599D71ADD287
+ProductBuildVersion: 24S118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: Watch OS
+ProductVersion: 27.2
+
+WatchSimulator27.2.sdk - Simulator - watchOS 27.2 (watchsimulator27.2)
+SDKVersion: 27.2
+Path: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator27.2.sdk
+PlatformVersion: 27.2
+PlatformPath: /Applications/Xcode-27.2.0.app/Contents/Developer/Platforms/WatchSimulator.platform
+BuildID: F6FF8C7E-CCB1-11F1-B9C1-599D71ADD287
+ProductBuildVersion: 24S118
+ProductCopyright: 1983-2026 Apple Inc.
+ProductName: Watch OS
+ProductVersion: 27.2
+
+Xcode 27.2
+Build version 27B52

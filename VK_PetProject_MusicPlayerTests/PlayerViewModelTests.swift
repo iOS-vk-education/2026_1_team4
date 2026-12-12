@@ -88,22 +88,11 @@ struct PlayerViewModelTests {
         #expect(spy.seekCalls == [0, 100])
     }
 
-    @Test("Слайдер не дёргает сервис до конца жеста")
-    func scrubDoesNotSeek() {
+    @Test("Слайдер перематывает сразу, без ожидания конца жеста")
+    func scrubSeeksImmediately() {
         let (sut, spy, _) = makeSUT()
 
         sut.scrubChanged(0.5)
-
-        #expect(spy.seekCalls.isEmpty)
-        #expect(sut.progress == 0.5)
-    }
-
-    @Test("Конец жеста применяет перемотку")
-    func scrubEndedSeeks() {
-        let (sut, spy, _) = makeSUT()
-
-        sut.scrubChanged(0.5)
-        sut.scrubEnded()
 
         #expect(spy.seekCalls == [50])
     }
@@ -153,8 +142,8 @@ struct PlayerViewModelTests {
         #expect(spy.playCallCount == 1)
     }
 
-    @Test("Конец жеста показывает выбранное время, а не прежнее")
-    func scrubEndedShowsSelectedTime() {
+    @Test("Скраб показывает выбранное время, а не прежнее")
+    func scrubShowsSelectedTime() {
         let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: .red)
         let service = PlayerServiceMock()
         let sut = PlayerViewModel(track: track, playerService: service)
@@ -162,7 +151,6 @@ struct PlayerViewModelTests {
         service.seek(to: 10)
 
         sut.scrubChanged(0.6)
-        sut.scrubEnded()
 
         #expect(sut.currentTimeText == "1:00")
     }

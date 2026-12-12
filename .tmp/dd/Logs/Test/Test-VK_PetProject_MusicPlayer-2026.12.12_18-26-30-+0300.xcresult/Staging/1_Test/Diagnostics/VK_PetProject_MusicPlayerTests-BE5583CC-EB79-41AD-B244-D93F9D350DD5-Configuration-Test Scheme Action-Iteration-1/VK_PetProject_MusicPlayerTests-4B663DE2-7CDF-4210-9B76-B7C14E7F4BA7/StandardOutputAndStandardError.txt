@@ -1,0 +1,4 @@
+
+
+*** If you believe this error represents a bug, please attach the result bundle at /Users/daniilsuhanov/Electronics/2026_1_team4/.tmp/dd/Logs/Test/Test-VK_PetProject_MusicPlayer-2026.12.12_18-26-30-+0300.xcresult
+

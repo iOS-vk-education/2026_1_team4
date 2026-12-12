@@ -1,0 +1,16 @@
+Dec 11 09:56:27 MacBook-Air-DaniilSukhanov bootlog[0]: BOOT_TIME 1796972187 183197
+Dec 12 12:03:23 MacBook-Air-DaniilSukhanov syslogd[34294]: Configuration Notice:
+	ASL Module "com.apple.contacts.ContactsAutocomplete" claims selected messages.
+	Those messages may not appear in standard system log files or in the ASL database.
+Dec 12 14:21:16 MacBook-Air-DaniilSukhanov syslogd[8357]: --- syslogd restarted ---
+Dec 12 14:21:16 MacBook-Air-DaniilSukhanov syslogd[8357]: Configuration Notice:
+	ASL Module "com.apple.contacts.ContactsAutocomplete" claims selected messages.
+	Those messages may not appear in standard system log files or in the ASL database.
+Dec 12 15:51:53 MacBook-Air-DaniilSukhanov syslogd[4874]: --- syslogd restarted ---
+Dec 12 15:51:53 MacBook-Air-DaniilSukhanov syslogd[4874]: Configuration Notice:
+	ASL Module "com.apple.contacts.ContactsAutocomplete" claims selected messages.
+	Those messages may not appear in standard system log files or in the ASL database.
+Dec 12 18:26:45 MacBook-Air-DaniilSukhanov syslogd[11445]: --- syslogd restarted ---
+Dec 12 18:26:45 MacBook-Air-DaniilSukhanov syslogd[11445]: Configuration Notice:
+	ASL Module "com.apple.contacts.ContactsAutocomplete" claims selected messages.
+	Those messages may not appear in standard system log files or in the ASL database.

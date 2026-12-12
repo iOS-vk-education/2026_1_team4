@@ -15,6 +15,7 @@ final class PlayerServiceSpy: PlayerServiceProtocol {
 
     var state: PlaybackState? { subject.value }
     var statePublisher: AnyPublisher<PlaybackState?, Never> { subject.eraseToAnyPublisher() }
+    var currentTime: TimeInterval { state?.currentTime ?? 0 }
 
     private(set) var loadCallCount = 0
     private(set) var playCallCount = 0

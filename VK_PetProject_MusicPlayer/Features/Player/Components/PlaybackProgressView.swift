@@ -13,16 +13,12 @@ struct PlaybackProgressView: View {
     let currentTimeText: String
     let durationText: String
     let onScrubChanged: (Double) -> Void
-    let onScrubEnded: () -> Void
 
     var body: some View {
         VStack(spacing: Constants.spacing) {
             Slider(
                 value: Binding(get: { progress }, set: { onScrubChanged($0) }),
-                in: Constants.progressRange,
-                onEditingChanged: { isEditing in
-                    if !isEditing { onScrubEnded() }
-                }
+                in: Constants.progressRange
             )
             .tint(AppColors.accent)
 
@@ -47,8 +43,7 @@ struct PlaybackProgressView: View {
         progress: 0.35,
         currentTimeText: "1:10",
         durationText: "3:22",
-        onScrubChanged: { _ in },
-        onScrubEnded: {}
+        onScrubChanged: { _ in }
     )
     .padding()
 }

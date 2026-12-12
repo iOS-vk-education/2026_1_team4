@@ -169,11 +169,9 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         // Скачанное превью — связанный файл воспоминания: папка Media/<id>/
         // удаляется сервисом вместе с воспоминанием.
         let relativePath = "Media/\(memory.id.uuidString)/preview.m4a"
+        let destinationURL = storageRootURL.appendingPathComponent(relativePath)
         do {
-            try await audioDownloader.download(
-                from: previewURL,
-                to: storageRootURL.appendingPathComponent(relativePath)
-            )
+            try await audioDownloader.download(from: previewURL, to: destinationURL)
         } catch {
             errorMessage = "Не удалось скачать композицию. Попробуйте ещё раз или выберите локальный файл."
             return
@@ -186,6 +184,23 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
             pageURL: remote.pageURL?.absoluteString,
             audioFileRelativePath: relativePath
         ))
+        await addRemoteTrackToLibrary(remote, fileURL: destinationURL)
+    }
+
+    /// Добавляет композицию iTunes в библиотеку треков: она появится в списке
+    /// треков и станет доступна как локальная музыка других воспоминаний.
+    /// Дубликаты (название + исполнитель) пропускаем.
+    private func addRemoteTrackToLibrary(_ remote: RemoteTrack, fileURL: URL) async {
+        let existing = (try? await trackLibrary.fetch()) ?? []
+        guard !existing.contains(where: { $0.title == remote.title && $0.artist == remote.artistName }) else { return }
+        let track = Track(
+            title: remote.title,
+            artist: remote.artistName,
+            duration: remote.duration,
+            artworkColor: AppColors.artworkPlaceholder,
+            artworkURL: remote.artworkURL
+        )
+        try? await trackLibrary.addTrack(track, fileURL: fileURL)
     }
 
     func removeMusic() async {

@@ -51,6 +51,16 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         }
     }
 
+    func addTrack(_ track: Track, fileURL: URL) async throws {
+        switch result {
+        case .success(let tracks):
+            result = .success([track] + tracks)
+        case .failure(let error):
+            throw error
+        }
+        fileURLs[track.id] = fileURL
+    }
+
     func delete(ids: Set<Track.ID>) async throws {
         switch result {
         case .success(let tracks):

@@ -72,6 +72,31 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         return imported.map { makeTrack(from: $0) }
     }
 
+    func addTrack(_ track: Track, fileURL: URL) async throws {
+        let record: StoredTrack
+        do {
+            record = try await Task.detached {
+                try await FileStorage.addTrack(
+                    id: track.id,
+                    title: track.title,
+                    artist: track.artist,
+                    duration: track.duration,
+                    sourceURL: fileURL,
+                    rootURL: self.rootURL
+                )
+            }.value
+        } catch {
+            throw ServiceError.importFailed
+        }
+
+        do {
+            records = try FileStorage.adding([record], rootURL: rootURL)
+        } catch {
+            try? await FileStorage.removeFiles([record.relativePath], rootURL: rootURL)
+            throw ServiceError.importFailed
+        }
+    }
+
     func delete(ids: Set<Track.ID>) async throws {
         guard !ids.isEmpty else { return }
 
@@ -182,6 +207,26 @@ private nonisolated enum FileStorage {
             try? FileManager.default.removeItem(at: destinationURL)
             throw error
         }
+    }
+
+    /// Копирует готовый аудиофайл и возвращает запись манифеста с заданными метаданными.
+    @concurrent
+    static func addTrack(id: UUID, title: String, artist: String, duration: TimeInterval, sourceURL: URL, rootURL: URL) async throws -> StoredTrack {
+        let audioDirectory = rootURL.appendingPathComponent(audioDirectoryName, isDirectory: true)
+        try FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
+
+        let pathExtension = sourceURL.pathExtension.isEmpty ? fallbackExtension : sourceURL.pathExtension
+        let relativePath = "\(audioDirectoryName)/\(id.uuidString).\(pathExtension)"
+        let destinationURL = rootURL.appendingPathComponent(relativePath)
+        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+
+        return StoredTrack(
+            id: id,
+            relativePath: relativePath,
+            title: title,
+            artist: artist,
+            duration: duration
+        )
     }
 
     @concurrent

@@ -1,0 +1,124 @@
+import SwiftUI
+import Combine
+
+private enum Constants {
+    static let emptyPlayerIcon = "music.note"
+    static let emptyPlayerTitle = "Ничего не играет"
+    static let emptyPlayerSubtitle = "Выберите трек в библиотеке"
+    static let playerTabTitle = "Плеер"
+    static let miniPlayerAnimationDuration: Double = 0.25
+}
+
+struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: PlayerServiceProtocol>: View {
+    @State private var selectedTab: AppTab = .library
+    @State private var playbackState: PlaybackState?
+    @StateObject private var trackListViewModel: TrackListViewModel<LibraryService>
+
+    private let playerService: PlayerService
+
+    init(libraryService: LibraryService, playerService: PlayerService) {
+        self.playerService = playerService
+        _trackListViewModel = StateObject(
+            wrappedValue: TrackListViewModel(libraryService: libraryService)
+        )
+    }
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                tabView(for: tab)
+                    .safeAreaInset(edge: .bottom) {
+                        miniPlayer(for: tab)
+                    }
+                    .animation(
+                        .easeInOut(duration: Constants.miniPlayerAnimationDuration),
+                        value: playbackState == nil
+                    )
+                    .tabItem {
+                        Label(tab.title, systemImage: tab.systemIconName)
+                    }
+                    .tag(tab)
+            }
+        }
+        .tint(AppColors.accent)
+        .onReceive(playerService.statePublisher) { state in
+            playbackState = state
+        }
+    }
+
+    // MARK: - Вкладки
+
+    @ViewBuilder
+    private func tabView(for tab: AppTab) -> some View {
+        switch tab {
+        case .player:
+            if let track = playbackState?.track {
+                PlayerTabView(track: track, playerService: playerService)
+                    .id(track.id)
+            } else {
+                emptyPlayer
+            }
+        case .library:
+            TrackListView(viewModel: trackListViewModel, onPlayTrack: play)
+        case .favorites:
+            NavigationStack {
+                // TODO: Подключить реальную выдачу избранных треков из сервиса
+                FavoritesView(tracks: [], onPlayTrack: play)
+            }
+            .tint(AppColors.accent)
+        }
+    }
+
+    private var emptyPlayer: some View {
+        NavigationStack {
+            EmptyStateView(
+                icon: Constants.emptyPlayerIcon,
+                title: Constants.emptyPlayerTitle,
+                subtitle: Constants.emptyPlayerSubtitle
+            )
+            .background(AppColors.background.ignoresSafeArea())
+            .navigationTitle(Constants.playerTabTitle)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .tint(AppColors.accent)
+    }
+
+    // MARK: - Мини-плеер
+
+    @ViewBuilder
+    private func miniPlayer(for tab: AppTab) -> some View {
+        if tab.showsMiniPlayer, let state = playbackState {
+            MiniPlayerView(
+                state: state,
+                onTap: { selectedTab = .player },
+                onPlayPause: togglePlayback
+            )
+        }
+    }
+
+    // MARK: - Управление воспроизведением
+
+    private func play(_ track: Track) {
+        if playerService.state?.track.id != track.id {
+            playerService.load(track: track)
+        }
+        playerService.play()
+        selectedTab = .player
+    }
+
+    private func togglePlayback() {
+        guard let state = playerService.state else { return }
+        if state.isPlaying {
+            playerService.pause()
+        } else {
+            playerService.play()
+        }
+    }
+}
+
+#Preview {
+    MainTabView(
+        libraryService: TrackLibraryServiceMock(),
+        playerService: PlayerServiceMock()
+    )
+}

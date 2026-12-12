@@ -17,6 +17,12 @@ struct PulseApp: App {
             .appendingPathComponent("TrackLibrary", isDirectory: true)
     )
 
+    private let memoryArchiveService = MemoryArchiveService(
+        rootURL: FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PulseMemories", isDirectory: true)
+    )
+
     private let playerService = PlayerServiceMock()
 
     var body: some Scene {

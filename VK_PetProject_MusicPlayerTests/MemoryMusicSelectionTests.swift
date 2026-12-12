@@ -57,10 +57,10 @@ struct MemoryMusicSelectionTests {
     }
 
     private func makeViewModel(
-        service: MemoryArchiveService,
+        service: any MemoryArchiveServiceProtocol,
         memoryID: Memory.ID,
         network: NetworkServiceMock = NetworkServiceMock(),
-        trackLibrary: TrackLibraryServiceMock = TrackLibraryServiceMock(result: .success([]), delay: .zero),
+        trackLibrary: any TrackLibraryServiceProtocol = TrackLibraryServiceMock(result: .success([]), delay: .zero),
         downloader: MusicPreviewDownloaderMock = MusicPreviewDownloaderMock()
     ) -> MemoryDetailViewModel {
         MemoryDetailViewModel(
@@ -298,5 +298,45 @@ struct MemoryMusicSelectionTests {
         await viewModel.removeMusic()
         #expect(viewModel.memory?.music == nil)
         #expect(!FileManager.default.fileExists(atPath: audioURL.path))
+    }
+
+    @Test("Повторный выбор iTunes сохраняет UUID библиотеки, локальная копия переживает удаление превью")
+    func reuseLibraryTrack() async throws {
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = makeService()
+        let memory = try await makeMemory(in: service)
+        let library = TrackLibraryService(rootURL: rootURL.appendingPathComponent("Library"))
+        let model = makeViewModel(service: service, memoryID: memory.id, trackLibrary: library)
+        await model.load()
+        await model.selectITunesTrack(makeRemoteTrack())
+        let track = try #require(model.localTracks.first)
+        await model.selectITunesTrack(makeRemoteTrack())
+        #expect(model.localTracks.map(\.id) == [track.id])
+        await model.selectLocalTrack(track)
+        let reloaded = try await service.memory(id: memory.id)
+        #expect(reloaded?.music == .local(trackID: track.id))
+        let file = try #require(library.fileURL(for: track.id))
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test("Сбой записи манифеста сохраняет прежнюю музыку и удаляет новое превью")
+    func failedReplacement() async throws {
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveServiceMock(rootURL: rootURL)
+        let memory = Memory(title: "Test", kind: .postcard)
+        try await service.save(memory)
+        let downloader = MusicPreviewDownloaderMock()
+        let model = makeViewModel(service: service, memoryID: memory.id, downloader: downloader)
+        await model.load()
+        await model.selectITunesTrack(makeRemoteTrack())
+        let oldFile = try #require(downloader.lastDestinationURL)
+        let previous = try #require(model.memory?.music)
+        service.error = .unavailable
+        await model.selectITunesTrack(makeRemoteTrack(id: 2, title: "Other"))
+        let newFile = try #require(downloader.lastDestinationURL)
+        #expect(model.errorMessage != nil)
+        #expect(model.memory?.music == previous)
+        #expect(FileManager.default.fileExists(atPath: oldFile.path))
+        #expect(!FileManager.default.fileExists(atPath: newFile.path))
     }
 }

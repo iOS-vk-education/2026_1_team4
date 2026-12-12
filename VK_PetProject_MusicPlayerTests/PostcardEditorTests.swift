@@ -46,7 +46,7 @@ struct PostcardEditorViewModelTests {
     private func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("PostcardEditorTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: url.appendingPathComponent("Media"), withIntermediateDirectories: true)
         return url
     }
 
@@ -61,7 +61,8 @@ struct PostcardEditorViewModelTests {
         trackLibrary: TrackLibraryServiceMock = TrackLibraryServiceMock(result: .success([])),
         videoComposer: VideoComposer = VideoComposerMock()
     ) -> PostcardEditorViewModel {
-        PostcardEditorViewModel(
+        rendering.data = makePixelImage()
+        return PostcardEditorViewModel(
             memoryID: memory.id,
             archiveService: MemoryArchiveService(rootURL: rootURL),
             trackLibrary: trackLibrary,

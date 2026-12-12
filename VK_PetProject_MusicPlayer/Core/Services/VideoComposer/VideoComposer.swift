@@ -11,7 +11,7 @@ import UIKit
 /// Компоновка видео-открытки: статичные кадры-сцены + музыкальная дорожка.
 protocol VideoComposer {
     /// Собирает mp4 в `outputURL`: каждая сцена показывается `secondsPerScene` секунд.
-    /// Если `musicFileURL` nil или файл отсутствует — видео без звука.
+    /// Если `musicFileURL` nil — видео без звука.
     func composeVideo(
         sceneImages: [UIImage],
         musicFileURL: URL?,
@@ -40,7 +40,7 @@ enum VideoComposerError: LocalizedError {
 /// MVP-реализация на AVFoundation: два прохода.
 /// shortcut: кадры статичные, без Ken Burns и кроссфейдов; апгрейд — AVMutableVideoComposition с инструкциями анимации.
 final class AVFoundationVideoComposer: VideoComposer {
-    private static let framesPerSecond: Int32 = 10
+    nonisolated private static let framesPerSecond: Int32 = 10
 
     func composeVideo(
         sceneImages: [UIImage],
@@ -56,28 +56,33 @@ final class AVFoundationVideoComposer: VideoComposer {
         // Проход 1: тихое видео из статичных кадров.
         let silentURL = outputURL.deletingLastPathComponent()
             .appendingPathComponent("silent-\(UUID().uuidString).mp4")
-        try writeSilentVideo(frames: sceneImages, size: size, secondsPerScene: secondsPerScene, to: silentURL)
+        defer { try? FileManager.default.removeItem(at: silentURL) }
+        try await Self.writeSilentVideo(frames: sceneImages, size: size, secondsPerScene: secondsPerScene, to: silentURL)
 
-        // Проход 2: экспорт с музыкальным миксом. Если микс не удался
-        // (битый аудиофайл, ограничение пресета) — отдаём тихое видео,
-        // а не пустую ошибку: главное, чтобы файл открытки собрался.
-        do {
-            try await exportWithMusic(from: silentURL, musicFileURL: musicFileURL, to: outputURL)
-            try? FileManager.default.removeItem(at: silentURL)
-        } catch {
-            try? FileManager.default.removeItem(at: outputURL)
+        guard let musicFileURL else {
             try FileManager.default.moveItem(at: silentURL, to: outputURL)
+            return
         }
+
+        let stagedURL = silentURL.deletingLastPathComponent().appendingPathComponent("\(UUID()).mp4")
+        defer { try? FileManager.default.removeItem(at: stagedURL) }
+        try await exportWithMusic(from: silentURL, musicFileURL: musicFileURL, to: stagedURL)
+        let result = AVURLAsset(url: stagedURL)
+        guard try await !result.loadTracks(withMediaType: .audio).isEmpty else {
+            throw VideoComposerError.exportFailed("в видео отсутствует звуковая дорожка")
+        }
+        try FileManager.default.moveItem(at: stagedURL, to: outputURL)
     }
 
     // MARK: - Проход 1: запись кадров
 
-    private func writeSilentVideo(
+    @concurrent
+    private static func writeSilentVideo(
         frames: [UIImage],
         size: CGSize,
         secondsPerScene: Double,
         to url: URL
-    ) throws {
+    ) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(
             mediaType: .video,
@@ -113,19 +118,21 @@ final class AVFoundationVideoComposer: VideoComposer {
             }
             for _ in 0..<framesPerScene {
                 while !input.isReadyForMoreMediaData {
-                    Thread.sleep(forTimeInterval: 0.005)
+                    guard writer.status == .writing else {
+                        throw VideoComposerError.writerFailed(writer.error?.localizedDescription ?? "запись прервана")
+                    }
+                    try await Task.sleep(for: .milliseconds(5))
                 }
-                adaptor.append(buffer, withPresentationTime: CMTime(value: frameIndex, timescale: Self.framesPerSecond))
+                guard adaptor.append(buffer, withPresentationTime: CMTime(value: frameIndex, timescale: Self.framesPerSecond)) else {
+                    throw VideoComposerError.writerFailed(writer.error?.localizedDescription ?? "ошибка записи кадра")
+                }
                 frameIndex += 1
             }
         }
 
+        writer.endSession(atSourceTime: CMTime(value: frameIndex, timescale: Self.framesPerSecond))
         input.markAsFinished()
-        let finishSemaphore = DispatchSemaphore(value: 0)
-        writer.finishWriting {
-            finishSemaphore.signal()
-        }
-        finishSemaphore.wait()
+        await writer.finishWriting()
 
         guard writer.status == .completed else {
             throw VideoComposerError.writerFailed(
@@ -134,7 +141,7 @@ final class AVFoundationVideoComposer: VideoComposer {
         }
     }
 
-    private static func pixelBuffer(from image: UIImage, size: CGSize) -> CVPixelBuffer? {
+    nonisolated private static func pixelBuffer(from image: UIImage, size: CGSize) -> CVPixelBuffer? {
         var buffer: CVPixelBuffer?
         let attributes: [CFString: Any] = [
             kCVPixelBufferCGImageCompatibilityKey: true,
@@ -190,67 +197,35 @@ final class AVFoundationVideoComposer: VideoComposer {
 
     private func exportWithMusic(
         from silentURL: URL,
-        musicFileURL: URL?,
+        musicFileURL: URL,
         to outputURL: URL
     ) async throws {
-        guard let session = AVAssetExportSession(
-            asset: AVURLAsset(url: silentURL),
-            presetName: AVAssetExportPresetHighestQuality
-        ) else {
+        let video = AVURLAsset(url: silentURL)
+        let music = AVURLAsset(url: musicFileURL)
+        let composition = AVMutableComposition()
+        guard let sourceVideo = try await video.loadTracks(withMediaType: .video).first,
+              let sourceAudio = try await music.loadTracks(withMediaType: .audio).first,
+              let picture = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              let sound = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else { throw VideoComposerError.exportFailed("не удалось открыть дорожки") }
+
+        let videoRange = try await sourceVideo.load(.timeRange)
+        let audioRange = try await sourceAudio.load(.timeRange)
+        let duration = min(videoRange.duration, audioRange.duration)
+        guard duration.isNumeric, duration > .zero else {
+            throw VideoComposerError.exportFailed("пустая дорожка")
+        }
+        try picture.insertTimeRange(videoRange, of: sourceVideo, at: .zero)
+        try sound.insertTimeRange(CMTimeRange(start: audioRange.start, duration: duration), of: sourceAudio, at: .zero)
+
+        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
             throw VideoComposerError.exportFailed("сессия экспорта недоступна")
         }
         session.outputURL = outputURL
         session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        session.audioMix = await Self.makeAudioMix(musicFileURL: musicFileURL)
-
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            session.exportAsynchronously {
-                switch session.status {
-                case .completed:
-                    continuation.resume()
-                case .failed, .cancelled:
-                    continuation.resume(
-                        throwing: VideoComposerError.exportFailed(
-                            session.error?.localizedDescription ?? "неизвестная ошибка"
-                        )
-                    )
-                default:
-                    continuation.resume(
-                        throwing: VideoComposerError.exportFailed("экспорт не завершился")
-                    )
-                }
-            }
+        await session.export()
+        guard session.status == .completed else {
+            throw VideoComposerError.exportFailed(session.error?.localizedDescription ?? "экспорт прерван")
         }
-    }
-
-    private static func makeAudioMix(musicFileURL: URL?) async -> AVMutableAudioMix? {
-        guard let musicFileURL,
-              FileManager.default.fileExists(atPath: musicFileURL.path)
-        else { return nil }
-
-        let musicAsset = AVURLAsset(url: musicFileURL)
-        guard let duration = try? await musicAsset.load(.duration),
-              duration.isValid, duration > .zero,
-              let musicTrack = try? await musicAsset.loadTracks(withMediaType: .audio).first
-        else { return nil }
-
-        let composition = AVMutableComposition()
-        guard let compositionTrack = composition.addMutableTrack(
-            withMediaType: .audio,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        ),
-        (try? compositionTrack.insertTimeRange(
-            CMTimeRange(start: .zero, duration: duration),
-            of: musicTrack,
-            at: .zero
-        )) != nil
-        else { return nil }
-
-        let parameters = AVMutableAudioMixInputParameters(track: compositionTrack)
-        parameters.setVolume(1, at: .zero)
-        let mix = AVMutableAudioMix()
-        mix.inputParameters = [parameters]
-        return mix
     }
 }

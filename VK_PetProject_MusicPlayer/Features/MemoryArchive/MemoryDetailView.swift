@@ -13,7 +13,7 @@ struct MemoryDetailView: View {
         static let photosSectionTitle = "Фотографии"
         static let videosSectionTitle = "Видео"
         static let addMediaTitle = "Добавить фото или видео"
-        static let addMediaIcon = "plus"
+        nonisolated static let addMediaIcon = "plus"
         static let editTitle = "Изменить"
         static let editIcon = "pencil"
         static let importErrorTitle = "Ошибка импорта"
@@ -109,11 +109,14 @@ struct MemoryDetailView: View {
     private var content: some View {
         if let memory = viewModel.memory {
             if memory.photos.isEmpty && memory.videos.isEmpty && memory.music == nil {
-                EmptyStateView(
-                    icon: Constants.noMediaIcon,
-                    title: Constants.noMediaTitle,
-                    subtitle: Constants.noMediaSubtitle
-                )
+                VStack {
+                    EmptyStateView(
+                        icon: Constants.noMediaIcon,
+                        title: Constants.noMediaTitle,
+                        subtitle: Constants.noMediaSubtitle
+                    )
+                    Button(Constants.pickMusicTitle) { isMusicPickerPresented = true }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 mediaList(memory)
@@ -307,7 +310,7 @@ struct MemoryDetailView: View {
 
     private var isImportErrorPresented: Binding<Bool> {
         Binding(
-            get: { viewModel.errorMessage != nil },
+            get: { !isMusicPickerPresented && viewModel.errorMessage != nil },
             set: { isPresented in
                 if !isPresented { viewModel.dismissError() }
             }

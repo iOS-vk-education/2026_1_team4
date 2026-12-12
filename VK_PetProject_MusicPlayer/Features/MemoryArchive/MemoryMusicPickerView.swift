@@ -54,6 +54,7 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
     var onDone: () -> Void
 
     @State private var source: Source = .local
+    @State private var isDownloading = false
     @State private var searchTerm = ""
     @State private var isFileImporterPresented = false
 
@@ -112,12 +113,13 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
                 Task { await viewModel.importAudioFiles(urls: urls) }
             }
             .task {
-                if viewModel.localTracks.isEmpty {
-                    await viewModel.loadLocalTracks()
-                }
+                await viewModel.loadLocalTracks()
             }
         }
         .tint(AppColors.accent)
+        .disabled(isDownloading)
+        .interactiveDismissDisabled(isDownloading)
+        .overlay { if isDownloading { ProgressView() } }
     }
 
     // MARK: - Локальные треки
@@ -151,7 +153,7 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
                         Button(Constants.selectTitle) {
                             Task {
                                 await viewModel.selectLocalTrack(track)
-                                if viewModel.memory?.music != nil { onDone() }
+                                if viewModel.errorMessage == nil, viewModel.memory?.music != nil { onDone() }
                             }
                         }
                         .buttonStyle(.bordered)
@@ -236,8 +238,11 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
                     }
                     Button(Constants.selectTitle) {
                         Task {
+                            guard !isDownloading else { return }
+                            isDownloading = true
+                            defer { isDownloading = false }
                             await viewModel.selectITunesTrack(track)
-                            if viewModel.memory?.music != nil { onDone() }
+                            if viewModel.errorMessage == nil, viewModel.memory?.music != nil { onDone() }
                         }
                     }
                     .buttonStyle(.bordered)

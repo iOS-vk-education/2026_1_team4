@@ -10,6 +10,7 @@ import PhotosUI
 import SwiftUI
 import Combine
 import AVFoundation
+import OSLog
 
 @MainActor
 final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
@@ -160,6 +161,7 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
 
     func selectITunesTrack(_ remote: RemoteTrack) async {
         guard let memory else { return }
+        errorMessage = nil
         guard let previewURL = remote.previewURL else {
             // Без превью композицию нечем заполнить в итоговом видео —
             // предлагаем локальный файл вместо тупиковой ошибки.
@@ -168,15 +170,22 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         }
         // Скачанное превью — связанный файл воспоминания: папка Media/<id>/
         // удаляется сервисом вместе с воспоминанием.
-        let relativePath = "Media/\(memory.id.uuidString)/preview.m4a"
+        let folder = "Media/\(memory.id.uuidString)"
+        let relativePath = memory.music.flatMap(Self.remoteAudioPath) == nil
+            ? "\(folder)/preview.m4a"
+            : "\(folder)/preview-\(UUID()).m4a"
         let destinationURL = storageRootURL.appendingPathComponent(relativePath)
         do {
             try await audioDownloader.download(from: previewURL, to: destinationURL)
         } catch {
-            errorMessage = "Не удалось скачать композицию. Попробуйте ещё раз или выберите локальный файл."
+            let cause = error as NSError
+            Logger(subsystem: "Pulse", category: "Music").error(
+                "Preview \(previewURL.host ?? "-", privacy: .public) \(cause.domain, privacy: .public) \(cause.code): \(cause.debugDescription, privacy: .private)"
+            )
+            errorMessage = "Не удалось скачать композицию. \(error.localizedDescription) Выберите локальный файл или повторите попытку."
             return
         }
-        await saveMusic(.remote(
+        let saved = await saveMusic(.remote(
             trackID: remote.id,
             title: remote.title,
             artistName: remote.artistName,
@@ -184,15 +193,23 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
             pageURL: remote.pageURL?.absoluteString,
             audioFileRelativePath: relativePath
         ))
-        await addRemoteTrackToLibrary(remote, fileURL: destinationURL)
+        guard saved else {
+            try? FileManager.default.removeItem(at: destinationURL)
+            return
+        }
+        do {
+            try await addRemoteTrackToLibrary(remote, fileURL: destinationURL)
+        } catch {
+            errorMessage = "Музыка сохранена в воспоминании. Не удалось обновить библиотеку. \(error.localizedDescription)"
+        }
     }
 
     /// Добавляет композицию iTunes в библиотеку треков: она появится в списке
     /// треков и станет доступна как локальная музыка других воспоминаний.
     /// Дубликаты (название + исполнитель) пропускаем.
-    private func addRemoteTrackToLibrary(_ remote: RemoteTrack, fileURL: URL) async {
-        let existing = (try? await trackLibrary.fetch()) ?? []
-        guard !existing.contains(where: { $0.title == remote.title && $0.artist == remote.artistName }) else { return }
+    private func addRemoteTrackToLibrary(_ remote: RemoteTrack, fileURL: URL) async throws {
+        localTracks = try await trackLibrary.fetch()
+        guard !localTracks.contains(where: { $0.title == remote.title && $0.artist == remote.artistName }) else { return }
         let track = Track(
             title: remote.title,
             artist: remote.artistName,
@@ -200,7 +217,8 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
             artworkColor: AppColors.artworkPlaceholder,
             artworkURL: remote.artworkURL
         )
-        try? await trackLibrary.addTrack(track, fileURL: fileURL)
+        try await trackLibrary.addTrack(track, fileURL: fileURL)
+        localTracks = try await trackLibrary.fetch()
     }
 
     func removeMusic() async {
@@ -209,21 +227,26 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
 
     /// Сохраняет новый источник музыки; скачанный файл прежнего remote-трека
     /// удаляется, если новый выбор его не занимает.
-    private func saveMusic(_ music: MemoryMusic?) async {
-        guard var memory else { return }
+    @discardableResult
+    private func saveMusic(_ music: MemoryMusic?) async -> Bool {
+        guard var memory else { return false }
         let previousPath = memory.music.flatMap(Self.remoteAudioPath)
         let nextPath = music.flatMap(Self.remoteAudioPath)
-        if let previousPath, previousPath != nextPath {
-            try? FileManager.default.removeItem(
-                at: storageRootURL.appendingPathComponent(previousPath)
-            )
-        }
+        errorMessage = nil
         memory.music = music
         do {
             try await archiveService.save(memory)
             self.memory = memory
+            if let previousPath, previousPath != nextPath {
+                try? FileManager.default.removeItem(
+                    at: storageRootURL.appendingPathComponent(previousPath)
+                )
+            }
+            stopPreviewPlayback()
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 

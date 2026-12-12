@@ -229,10 +229,18 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             errorMessage = "Воспоминание не загружено."
             return
         }
+        guard !isGeneratingVideo else { return }
+        errorMessage = nil
+        generatedVideoRelativePath = nil
+        generatedVideoFileURL = nil
         isGeneratingVideo = true
         defer { isGeneratingVideo = false }
 
         do {
+            let musicFileURL = await resolveMusicFileURL(memory.music)
+            if memory.music != nil && musicFileURL == nil {
+                throw VideoComposerError.exportFailed("выберите музыку заново — файл не найден")
+            }
             let photoItems: [MemoryMediaItem?] = memory.photos.isEmpty ? [nil] : memory.photos
             var scenes: [UIImage] = []
             for item in photoItems {
@@ -244,7 +252,6 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 scenes.append(image)
             }
 
-            let musicFileURL = await resolveMusicFileURL(memory.music)
             let stamp = Self.timestampFormatter.string(from: Date())
             let relativePath = "Export/\(memory.id.uuidString)/postcard-\(stamp).mp4"
             let outputURL = archiveService.rootURL.appendingPathComponent(relativePath)
@@ -280,6 +287,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             guard let audioFileRelativePath else { return nil }
             return archiveService.rootURL.appendingPathComponent(audioFileRelativePath)
         case .local(let trackID):
+            if trackLibrary.fileURL(for: trackID) == nil {
+                localTracks = (try? await trackLibrary.fetch()) ?? []
+            }
             return trackLibrary.fileURL(for: trackID)
         case nil:
             return nil

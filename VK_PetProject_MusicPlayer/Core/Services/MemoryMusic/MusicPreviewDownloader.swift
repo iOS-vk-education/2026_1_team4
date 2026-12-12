@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import AVFoundation
 
 /// Скачивание аудио-превью композиции в хранилище воспоминаний.
 /// Отдельный протокол, чтобы выбор музыки в MemoryDetailViewModel
@@ -23,7 +24,7 @@ enum MusicPreviewError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .downloadFailed(let message):
-            return "Не удалось скачать композицию: \(message)"
+            return message
         }
     }
 }
@@ -38,17 +39,29 @@ struct URLSessionMusicPreviewDownloader: MusicPreviewDownloading {
 
     func download(from sourceURL: URL, to destinationURL: URL) async throws {
         let (temporaryURL, response) = try await session.download(from: sourceURL)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+        guard let http = response as? HTTPURLResponse else {
             throw MusicPreviewError.downloadFailed("неожиданный ответ сервера")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw MusicPreviewError.downloadFailed("Сервер вернул HTTP \(http.statusCode).")
         }
         try FileManager.default.createDirectory(
             at: destinationURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        if FileManager.default.fileExists(atPath: destinationURL.path) {
-            try FileManager.default.removeItem(at: destinationURL)
+        let staged = destinationURL.deletingLastPathComponent().appendingPathComponent("\(UUID()).m4a")
+        try FileManager.default.moveItem(at: temporaryURL, to: staged)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        let asset = AVURLAsset(url: staged)
+        guard try await !asset.loadTracks(withMediaType: .audio).isEmpty else {
+            throw MusicPreviewError.downloadFailed("В превью нет звуковой дорожки.")
         }
-        try FileManager.default.moveItem(at: temporaryURL, to: destinationURL)
+        if FileManager.default.fileExists(atPath: destinationURL.path) {
+            _ = try FileManager.default.replaceItemAt(destinationURL, withItemAt: staged)
+        } else {
+            try FileManager.default.moveItem(at: staged, to: destinationURL)
+        }
     }
 }
 
@@ -72,6 +85,7 @@ final class MusicPreviewDownloaderMock: MusicPreviewDownloading {
         if let error {
             throw error
         }
+        try FileManager.default.createDirectory(at: destinationURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("fake preview audio".utf8).write(to: destinationURL)
     }
 }

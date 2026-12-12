@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import VK_PetProject_MusicPlayer
 
@@ -140,7 +141,7 @@ struct PlayerViewModelTests {
     func onAppearLoadsDifferentTrack() {
         let (sut, spy, _) = makeSUT()
         spy.emit(PlaybackState(
-            track: Track(title: "Other", artist: "Artist", duration: 100, artworkColor: "blue"),
+            track: Track(title: "Other", artist: "Artist", duration: 100, artworkColor: .blue),
             isPlaying: true,
             currentTime: 40,
             duration: 100
@@ -154,7 +155,7 @@ struct PlayerViewModelTests {
 
     @Test("Конец жеста показывает выбранное время, а не прежнее")
     func scrubEndedShowsSelectedTime() {
-        let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: "red")
+        let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: .red)
         let service = PlayerServiceMock()
         let sut = PlayerViewModel(track: track, playerService: service)
         service.load(track: track)
@@ -172,7 +173,7 @@ struct PlayerViewModelTests {
             title: "Test",
             artist: "Artist",
             duration: duration,
-            artworkColor: "red"
+            artworkColor: .red
         )
         let spy = PlayerServiceSpy()
         let sut = PlayerViewModel(track: track, playerService: spy)

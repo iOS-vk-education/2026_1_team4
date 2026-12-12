@@ -33,13 +33,26 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
     @StateObject private var viewModel: VM
     private let archiveService: MemoryArchiveServiceProtocol
     private let mediaLoader: MediaLoading
+    private let trackLibrary: any TrackLibraryServiceProtocol
+    private let network: any NetworkServiceProtocol
+    private let audioDownloader: any MusicPreviewDownloading
     @State private var isCreateAlertPresented = false
     @State private var newMemoryTitle = ""
 
-    init(viewModel: VM, archiveService: MemoryArchiveServiceProtocol, mediaLoader: MediaLoading) {
+    init(
+        viewModel: VM,
+        archiveService: MemoryArchiveServiceProtocol,
+        mediaLoader: MediaLoading,
+        trackLibrary: any TrackLibraryServiceProtocol,
+        network: any NetworkServiceProtocol,
+        audioDownloader: any MusicPreviewDownloading
+    ) {
         _viewModel = StateObject(wrappedValue: viewModel)
         self.archiveService = archiveService
         self.mediaLoader = mediaLoader
+        self.trackLibrary = trackLibrary
+        self.network = network
+        self.audioDownloader = audioDownloader
     }
 
     var body: some View {
@@ -63,7 +76,10 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                     MemoryDetailView(
                         memoryID: memoryID,
                         archiveService: archiveService,
-                        mediaLoader: mediaLoader
+                        mediaLoader: mediaLoader,
+                        trackLibrary: trackLibrary,
+                        network: network,
+                        audioDownloader: audioDownloader
                     )
                 }
         }
@@ -187,7 +203,10 @@ private struct MemoryRowView: View {
     MemoryArchiveView(
         viewModel: MemoryArchiveViewModelMock(),
         archiveService: MemoryArchiveServiceMock(),
-        mediaLoader: PhotosMediaLoaderMock()
+        mediaLoader: PhotosMediaLoaderMock(),
+        trackLibrary: TrackLibraryServiceMock(result: .success([]), delay: .zero),
+        network: NetworkServiceMock(),
+        audioDownloader: MusicPreviewDownloaderMock()
     )
 }
 
@@ -195,6 +214,9 @@ private struct MemoryRowView: View {
     MemoryArchiveView(
         viewModel: MemoryArchiveViewModelMock(state: .empty),
         archiveService: MemoryArchiveServiceMock(),
-        mediaLoader: PhotosMediaLoaderMock()
+        mediaLoader: PhotosMediaLoaderMock(),
+        trackLibrary: TrackLibraryServiceMock(result: .success([]), delay: .zero),
+        network: NetworkServiceMock(),
+        audioDownloader: MusicPreviewDownloaderMock()
     )
 }

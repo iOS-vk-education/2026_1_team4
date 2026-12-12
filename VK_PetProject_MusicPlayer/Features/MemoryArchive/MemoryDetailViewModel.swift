@@ -9,22 +9,50 @@ import Foundation
 import PhotosUI
 import SwiftUI
 import Combine
+import AVFoundation
 
 @MainActor
 final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
     @Published private(set) var memory: Memory?
     @Published private(set) var errorMessage: String?
 
+    // MARK: - Состояние выбора музыки
+
+    @Published private(set) var localTracks: [Track] = []
+    @Published private(set) var itunesResults: [RemoteTrack] = []
+    @Published private(set) var isSearchingITunes = false
+    @Published private(set) var playingPreviewURL: URL?
+
     private let memoryID: Memory.ID
     private let archiveService: MemoryArchiveServiceProtocol
     private let mediaLoader: MediaLoading
+    private let trackLibrary: any TrackLibraryServiceProtocol
+    private let network: any NetworkServiceProtocol
+    private let audioDownloader: any MusicPreviewDownloading
+    private let searchDebounceDuration: Duration
+
+    /// Текущая отложенная задача поиска: новый запрос отменяет устаревшую.
+    private var itunesSearchTask: Task<Void, Never>?
+    private var audioPlayer: AVAudioPlayer?
 
     var storageRootURL: URL { archiveService.rootURL }
 
-    init(memoryID: Memory.ID, archiveService: MemoryArchiveServiceProtocol, mediaLoader: MediaLoading) {
+    init(
+        memoryID: Memory.ID,
+        archiveService: MemoryArchiveServiceProtocol,
+        mediaLoader: MediaLoading,
+        trackLibrary: any TrackLibraryServiceProtocol,
+        network: any NetworkServiceProtocol,
+        audioDownloader: any MusicPreviewDownloading,
+        searchDebounceDuration: Duration = .milliseconds(350)
+    ) {
         self.memoryID = memoryID
         self.archiveService = archiveService
         self.mediaLoader = mediaLoader
+        self.trackLibrary = trackLibrary
+        self.network = network
+        self.audioDownloader = audioDownloader
+        self.searchDebounceDuration = searchDebounceDuration
     }
 
     func load() async {
@@ -99,5 +127,153 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: - Музыка
+
+    func loadLocalTracks() async {
+        do {
+            localTracks = try await trackLibrary.fetch()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func importAudioFiles(urls: [URL]) async {
+        do {
+            _ = try await trackLibrary.importTracks(from: urls)
+            await loadLocalTracks()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func fileURL(for track: Track) -> URL? {
+        trackLibrary.fileURL(for: track.id)
+    }
+
+    func selectLocalTrack(_ track: Track) async {
+        await saveMusic(.local(trackID: track.id))
+    }
+
+    func selectITunesTrack(_ remote: RemoteTrack) async {
+        guard let memory else { return }
+        guard let previewURL = remote.previewURL else {
+            // Без превью композицию нечем заполнить в итоговом видео —
+            // предлагаем локальный файл вместо тупиковой ошибки.
+            errorMessage = "У композиции нет превью. Выберите локальный файл из библиотеки."
+            return
+        }
+        // Скачанное превью — связанный файл воспоминания: папка Media/<id>/
+        // удаляется сервисом вместе с воспоминанием.
+        let relativePath = "Media/\(memory.id.uuidString)/preview.m4a"
+        do {
+            try await audioDownloader.download(
+                from: previewURL,
+                to: storageRootURL.appendingPathComponent(relativePath)
+            )
+        } catch {
+            errorMessage = "Не удалось скачать композицию. Попробуйте ещё раз или выберите локальный файл."
+            return
+        }
+        await saveMusic(.remote(
+            trackID: remote.id,
+            title: remote.title,
+            artistName: remote.artistName,
+            artworkURL: remote.artworkURL?.absoluteString,
+            pageURL: remote.pageURL?.absoluteString,
+            audioFileRelativePath: relativePath
+        ))
+    }
+
+    func removeMusic() async {
+        await saveMusic(nil)
+    }
+
+    /// Сохраняет новый источник музыки; скачанный файл прежнего remote-трека
+    /// удаляется, если новый выбор его не занимает.
+    private func saveMusic(_ music: MemoryMusic?) async {
+        guard var memory else { return }
+        let previousPath = memory.music.flatMap(Self.remoteAudioPath)
+        let nextPath = music.flatMap(Self.remoteAudioPath)
+        if let previousPath, previousPath != nextPath {
+            try? FileManager.default.removeItem(
+                at: storageRootURL.appendingPathComponent(previousPath)
+            )
+        }
+        memory.music = music
+        do {
+            try await archiveService.save(memory)
+            self.memory = memory
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private static func remoteAudioPath(_ music: MemoryMusic?) -> String? {
+        if case let .remote(_, _, _, _, _, audioFileRelativePath)? = music {
+            return audioFileRelativePath
+        }
+        return nil
+    }
+
+    // MARK: - Поиск в iTunes
+
+    func itunesSearchTermChanged(_ term: String) {
+        itunesSearchTask?.cancel()
+        let trimmed = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            itunesResults = []
+            isSearchingITunes = false
+            return
+        }
+        isSearchingITunes = true
+        itunesSearchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await Task.sleep(for: self.searchDebounceDuration)
+            } catch {
+                return // запрос устарел, пока ждали debounce
+            }
+            do {
+                let found = try await self.network.searchSongs(SearchQuery(term: trimmed))
+                guard !Task.isCancelled else { return }
+                self.itunesResults = Self.deduplicatingTracks(found)
+                self.isSearchingITunes = false
+            } catch is CancellationError {
+                // поиск вытеснен более свежим запросом
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.itunesResults = []
+                self.isSearchingITunes = false
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// iTunes отдаёт дубликаты по trackId; оставляем первое вхождение.
+    private static func deduplicatingTracks(_ tracks: [RemoteTrack]) -> [RemoteTrack] {
+        var seenIDs = Set<Int>()
+        return tracks.filter { seenIDs.insert($0.id).inserted }
+    }
+
+    // MARK: - Прослушивание
+
+    func togglePreviewPlayback(url: URL) {
+        if playingPreviewURL == url {
+            audioPlayer?.stop()
+            audioPlayer = nil
+            playingPreviewURL = nil
+            return
+        }
+        audioPlayer?.stop()
+        // AVAudioPlayer принимает и локальный файл, и URL-поток превью.
+        guard let player = try? AVAudioPlayer(contentsOf: url) else {
+            errorMessage = "Не удалось воспроизвести файл."
+            return
+        }
+        player.play()
+        audioPlayer = player
+        playingPreviewURL = url
     }
 }

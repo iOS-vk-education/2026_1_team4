@@ -27,11 +27,14 @@ final class NetworkServiceMock: NetworkServiceProtocol {
 
     private(set) var searchCallCount = 0
     private(set) var lookupCallCount = 0
+    /// Последний поисковый запрос: проверяет debounce и отмену устаревших запросов.
+    private(set) var lastSearchQuery: SearchQuery?
 
     // MARK: - Поиск
 
     func searchSongs(_ query: SearchQuery) async throws -> [RemoteTrack] {
         searchCallCount += 1
+        lastSearchQuery = query
         return try await respond(with: songsResult)
     }
 

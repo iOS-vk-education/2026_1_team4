@@ -15,19 +15,27 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
     @StateObject private var trackListViewModel: TrackListViewModel<LibraryService>
     @StateObject private var memoryArchiveViewModel: MemoryArchiveViewModel
 
+    private let libraryService: LibraryService
     private let playerService: PlayerService
     private let memoryArchiveService: MemoryArchiveServiceProtocol
     private let mediaLoader: MediaLoading
+    private let itunesNetwork: any NetworkServiceProtocol
+    private let audioDownloader: any MusicPreviewDownloading
 
     init(
         libraryService: LibraryService,
         playerService: PlayerService,
         memoryArchiveService: MemoryArchiveServiceProtocol,
-        mediaLoader: MediaLoading
+        mediaLoader: MediaLoading,
+        itunesNetwork: any NetworkServiceProtocol,
+        audioDownloader: any MusicPreviewDownloading
     ) {
+        self.libraryService = libraryService
         self.playerService = playerService
         self.memoryArchiveService = memoryArchiveService
         self.mediaLoader = mediaLoader
+        self.itunesNetwork = itunesNetwork
+        self.audioDownloader = audioDownloader
         _trackListViewModel = StateObject(
             wrappedValue: TrackListViewModel(libraryService: libraryService)
         )
@@ -83,7 +91,10 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
             MemoryArchiveView(
                 viewModel: memoryArchiveViewModel,
                 archiveService: memoryArchiveService,
-                mediaLoader: mediaLoader
+                mediaLoader: mediaLoader,
+                trackLibrary: libraryService,
+                network: itunesNetwork,
+                audioDownloader: audioDownloader
             )
         }
     }
@@ -140,6 +151,8 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
         libraryService: TrackLibraryServiceMock(),
         playerService: PlayerServiceMock(),
         memoryArchiveService: MemoryArchiveServiceMock(),
-        mediaLoader: PhotosMediaLoaderMock()
+        mediaLoader: PhotosMediaLoaderMock(),
+        itunesNetwork: NetworkServiceMock(),
+        audioDownloader: MusicPreviewDownloaderMock()
     )
 }

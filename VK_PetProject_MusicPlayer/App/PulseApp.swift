@@ -27,13 +27,19 @@ struct PulseApp: App {
 
     private let mediaLoader = PhotosMediaLoader()
 
+    private let itunesNetwork = NetworkService()
+
+    private let musicPreviewDownloader = URLSessionMusicPreviewDownloader()
+
     var body: some Scene {
         WindowGroup {
             MainTabView(
                 libraryService: libraryService,
                 playerService: playerService,
                 memoryArchiveService: memoryArchiveService,
-                mediaLoader: mediaLoader
+                mediaLoader: mediaLoader,
+                itunesNetwork: itunesNetwork,
+                audioDownloader: musicPreviewDownloader
             )
         }
     }

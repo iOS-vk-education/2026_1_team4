@@ -16,4 +16,8 @@ protocol TrackLibraryServiceProtocol {
 
     /// Удаляет треки из библиотеки вместе с копиями аудио в контейнере.
     func delete(ids: Set<Track.ID>) async throws
+
+    /// Путь к аудиофайлу трека в хранилище библиотеки; nil, если файл не найден.
+    /// Нужен для прослушивания выбранной композиции в пикере музыки воспоминания.
+    func fileURL(for id: Track.ID) -> URL?
 }

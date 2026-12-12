@@ -59,4 +59,8 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
             throw error
         }
     }
+
+    func fileURL(for id: Track.ID) -> URL? {
+        nil
+    }
 }

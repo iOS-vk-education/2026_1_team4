@@ -178,7 +178,14 @@ struct MemoryDetailViewModelMediaTests {
         let service = MemoryArchiveService(rootURL: rootURL)
         let memory = Memory(title: "X", kind: .postcard)
         try await service.save(memory)
-        let viewModel = MemoryDetailViewModel(memoryID: memory.id, archiveService: service, mediaLoader: loader)
+        let viewModel = MemoryDetailViewModel(
+            memoryID: memory.id,
+            archiveService: service,
+            mediaLoader: loader,
+            trackLibrary: TrackLibraryServiceMock(result: .success([]), delay: .zero),
+            network: NetworkServiceMock(),
+            audioDownloader: MusicPreviewDownloaderMock()
+        )
         return (viewModel, service, memory)
     }
 

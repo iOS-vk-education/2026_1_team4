@@ -29,4 +29,29 @@ protocol MemoryDetailViewModelProtocol: ObservableObject, AnyObject {
     /// Переставляет видео и сохраняет новый порядок (файлы не двигаются).
     func moveVideo(from source: IndexSet, to destination: Int) async
     func dismissError()
+
+    // MARK: - Музыка
+
+    /// Треки локальной библиотеки для выбора музыки воспоминания.
+    var localTracks: [Track] { get }
+    /// Результаты поиска в iTunes по последнему запросу.
+    var itunesResults: [RemoteTrack] { get }
+    /// Идёт поиск в iTunes; вью показывает индикатор загрузки.
+    var isSearchingITunes: Bool { get }
+    /// URL, который сейчас звучит (превью iTunes или локальный файл); nil — тишина.
+    var playingPreviewURL: URL? { get }
+
+    func loadLocalTracks() async
+    /// Импортирует выбранные в «Файлах» аудио в библиотеку треков и перезагружает список.
+    func importAudioFiles(urls: [URL]) async
+    /// Путь к аудиофайлу локального трека в библиотеке; nil, если файл не найден.
+    func fileURL(for track: Track) -> URL?
+    func selectLocalTrack(_ track: Track) async
+    /// Обновляет поисковый запрос iTunes: debounce, пустой запрос — без сети.
+    func itunesSearchTermChanged(_ term: String)
+    /// Скачивает превью композиции по `previewURL` и сохраняет выбор в воспоминание.
+    func selectITunesTrack(_ remote: RemoteTrack) async
+    func removeMusic() async
+    /// Запускает или останавливает прослушивание файла по `url`.
+    func togglePreviewPlayback(url: URL)
 }

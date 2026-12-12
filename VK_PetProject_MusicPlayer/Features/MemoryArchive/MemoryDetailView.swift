@@ -22,6 +22,13 @@ struct MemoryDetailView: View {
         static let noMediaTitle = "Медиа пока нет"
         static let noMediaSubtitle = "Добавьте фото или видео кнопкой +"
         static let noMediaIcon = "photo.on.rectangle.angled"
+        static let musicSectionTitle = "Музыка"
+        static let pickMusicTitle = "Выбрать музыку"
+        static let localTrackMissingTitle = "Локальный трек"
+        static let removeMusicTitle = "Убрать музыку"
+        static let removeMusicIcon = "xmark.circle.fill"
+        static let playIcon = "play.circle"
+        static let pauseIcon = "pause.circle.fill"
         static let maxSelectionCount = 30
         static let rowSpacing: CGFloat = 12
         static let thumbnailFrameSize: CGFloat = 56
@@ -29,13 +36,24 @@ struct MemoryDetailView: View {
 
     @StateObject private var viewModel: MemoryDetailViewModel
     @State private var pickerSelection: [PhotosPickerItem] = []
+    @State private var isMusicPickerPresented = false
 
-    init(memoryID: Memory.ID, archiveService: MemoryArchiveServiceProtocol, mediaLoader: MediaLoading) {
+    init(
+        memoryID: Memory.ID,
+        archiveService: MemoryArchiveServiceProtocol,
+        mediaLoader: MediaLoading,
+        trackLibrary: any TrackLibraryServiceProtocol,
+        network: any NetworkServiceProtocol,
+        audioDownloader: any MusicPreviewDownloading
+    ) {
         _viewModel = StateObject(
             wrappedValue: MemoryDetailViewModel(
                 memoryID: memoryID,
                 archiveService: archiveService,
-                mediaLoader: mediaLoader
+                mediaLoader: mediaLoader,
+                trackLibrary: trackLibrary,
+                network: network,
+                audioDownloader: audioDownloader
             )
         )
     }
@@ -46,7 +64,15 @@ struct MemoryDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .background(AppColors.background.ignoresSafeArea())
-            .task { await viewModel.load() }
+            .task {
+                await viewModel.load()
+                await viewModel.loadLocalTracks()
+            }
+            .sheet(isPresented: $isMusicPickerPresented) {
+                MemoryMusicPickerView(viewModel: viewModel) {
+                    isMusicPickerPresented = false
+                }
+            }
             .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
                 Button(Constants.okTitle, role: .cancel) {}
             } message: {
@@ -59,7 +85,7 @@ struct MemoryDetailView: View {
     @ViewBuilder
     private var content: some View {
         if let memory = viewModel.memory {
-            if memory.photos.isEmpty && memory.videos.isEmpty {
+            if memory.photos.isEmpty && memory.videos.isEmpty && memory.music == nil {
                 EmptyStateView(
                     icon: Constants.noMediaIcon,
                     title: Constants.noMediaTitle,
@@ -115,6 +141,17 @@ struct MemoryDetailView: View {
                     }
                 }
             }
+            Section {
+                if let music = memory.music {
+                    musicSelectionRow(music)
+                } else {
+                    Button(Constants.pickMusicTitle) {
+                        isMusicPickerPresented = true
+                    }
+                }
+            } header: {
+                Text(Constants.musicSectionTitle)
+            }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -130,6 +167,79 @@ struct MemoryDetailView: View {
 
     private func fileURL(for item: MemoryMediaItem) -> URL {
         viewModel.storageRootURL.appendingPathComponent(item.relativePath)
+    }
+
+    // MARK: - Музыка
+
+    /// Строка выбранной композиции: название, исполнитель, прослушивание, удаление.
+    private func musicSelectionRow(_ music: MemoryMusic) -> some View {
+        HStack(spacing: Constants.rowSpacing) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(musicTitle(music))
+                    .font(AppFonts.body)
+                    .foregroundStyle(AppColors.textPrimary)
+                    .lineLimit(1)
+                Text(musicSubtitle(music))
+                    .font(AppFonts.caption)
+                    .foregroundStyle(AppColors.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if let playbackURL = musicPlaybackURL(music) {
+                Button {
+                    viewModel.togglePreviewPlayback(url: playbackURL)
+                } label: {
+                    Image(systemName: viewModel.playingPreviewURL == playbackURL
+                          ? Constants.pauseIcon
+                          : Constants.playIcon)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppColors.accent)
+            }
+            Button {
+                Task { await viewModel.removeMusic() }
+            } label: {
+                Image(systemName: Constants.removeMusicIcon)
+                    .foregroundStyle(AppColors.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Constants.removeMusicTitle)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func musicTitle(_ music: MemoryMusic) -> String {
+        switch music {
+        case .local(let trackID):
+            localTrack(for: trackID)?.title ?? Constants.localTrackMissingTitle
+        case .remote(_, let title, _, _, _, _):
+            title
+        }
+    }
+
+    private func musicSubtitle(_ music: MemoryMusic) -> String {
+        switch music {
+        case .local(let trackID):
+            localTrack(for: trackID)?.artist ?? ""
+        case .remote(_, let artistName, _, _, _, _):
+            artistName
+        }
+    }
+
+    /// Файл, который звучит при нажатии play: локальный трек библиотеки
+    /// или скачанное превью iTunes в хранилище воспоминаний.
+    private func musicPlaybackURL(_ music: MemoryMusic) -> URL? {
+        switch music {
+        case .local(let trackID):
+            localTrack(for: trackID).flatMap { viewModel.fileURL(for: $0) }
+        case .remote(_, _, _, _, _, let audioFileRelativePath):
+            audioFileRelativePath.map { viewModel.storageRootURL.appendingPathComponent($0) }
+        }
+    }
+
+    private func localTrack(for trackID: Memory.ID) -> Track? {
+        // Memory.ID == UUID == Track.ID: совпадение идентификаторов и есть связь.
+        viewModel.localTracks.first { $0.id == trackID }
     }
 
     // MARK: - Панель инструментов

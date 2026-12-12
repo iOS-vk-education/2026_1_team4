@@ -47,4 +47,44 @@ final class MemoryDetailViewModelMock: MemoryDetailViewModelProtocol {
     func dismissError() {
         errorMessage = nil
     }
+
+    // MARK: - Музыка
+
+    @Published var localTracks: [Track] = []
+    @Published var itunesResults: [RemoteTrack] = []
+    @Published var isSearchingITunes = false
+    @Published var playingPreviewURL: URL?
+
+    func loadLocalTracks() async {}
+
+    func importAudioFiles(urls: [URL]) async {}
+
+    func fileURL(for track: Track) -> URL? {
+        nil
+    }
+
+    func selectLocalTrack(_ track: Track) async {
+        memory?.music = .local(trackID: track.id)
+    }
+
+    func itunesSearchTermChanged(_ term: String) {}
+
+    func selectITunesTrack(_ remote: RemoteTrack) async {
+        memory?.music = .remote(
+            trackID: remote.id,
+            title: remote.title,
+            artistName: remote.artistName,
+            artworkURL: remote.artworkURL?.absoluteString,
+            pageURL: remote.pageURL?.absoluteString,
+            audioFileRelativePath: nil
+        )
+    }
+
+    func removeMusic() async {
+        memory?.music = nil
+    }
+
+    func togglePreviewPlayback(url: URL) {
+        playingPreviewURL = playingPreviewURL == url ? nil : url
+    }
 }

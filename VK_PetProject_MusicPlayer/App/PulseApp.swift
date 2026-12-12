@@ -25,11 +25,15 @@ struct PulseApp: App {
 
     private let playerService = PlayerServiceMock()
 
+    private let mediaLoader = PhotosMediaLoader()
+
     var body: some Scene {
         WindowGroup {
             MainTabView(
                 libraryService: libraryService,
-                playerService: playerService
+                playerService: playerService,
+                memoryArchiveService: memoryArchiveService,
+                mediaLoader: mediaLoader
             )
         }
     }

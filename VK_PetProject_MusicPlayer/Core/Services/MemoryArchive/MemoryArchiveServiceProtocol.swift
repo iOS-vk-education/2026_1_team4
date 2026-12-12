@@ -11,6 +11,9 @@ import Foundation
 /// медиа и экспортированные результаты — отдельными файлами.
 @MainActor
 protocol MemoryArchiveServiceProtocol {
+    /// Корень хранилища — для вычисления абсолютных путей из относительных в модели.
+    var rootURL: URL { get }
+
     /// Все воспоминания архива в порядке добавления.
     func fetch() async throws -> [Memory]
 
@@ -22,4 +25,13 @@ protocol MemoryArchiveServiceProtocol {
 
     /// Удаляет воспоминание из манифеста и его связанные файлы (медиа и экспорт).
     func delete(id: Memory.ID) async throws
+
+    /// Копирует выбранные медиа в директорию воспоминания `Media/<id>/`,
+    /// обновляет запись и возвращает обновлённое воспоминание.
+    /// Порядок файлов в списке сохраняется.
+    func addMedia(memoryID: Memory.ID, files: [MediaImportFile]) async throws -> Memory
+
+    /// Удаляет медиа с указанными идентификаторами из записи воспоминания
+    /// и его файлы; возвращает обновлённое воспоминание.
+    func removeMedia(memoryID: Memory.ID, mediaIDs: [UUID]) async throws -> Memory
 }

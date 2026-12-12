@@ -14,6 +14,7 @@ final class MemoryArchiveService: MemoryArchiveServiceProtocol {
         case manifestCorrupted
         case saveFailed
         case deleteFailed
+        case memoryNotFound
 
         var errorDescription: String? {
             switch self {
@@ -25,11 +26,13 @@ final class MemoryArchiveService: MemoryArchiveServiceProtocol {
                 return "Не удалось сохранить воспоминание."
             case .deleteFailed:
                 return "Не удалось удалить воспоминание."
+            case .memoryNotFound:
+                return "Воспоминание не найдено."
             }
         }
     }
 
-    private let rootURL: URL
+    let rootURL: URL
 
     init(rootURL: URL) {
         self.rootURL = rootURL
@@ -83,6 +86,44 @@ final class MemoryArchiveService: MemoryArchiveServiceProtocol {
         await Task.detached {
             FileStorage.removeMemoryFiles(relatedPaths, rootURL: rootURL)
         }.value
+    }
+
+    func addMedia(memoryID: Memory.ID, files: [MediaImportFile]) async throws -> Memory {
+        let rootURL = self.rootURL
+        do {
+            return try await Task.detached {
+                try FileStorage.addingMedia(memoryID: memoryID, files: files, rootURL: rootURL)
+            }.value
+        } catch is DecodingError {
+            throw ServiceError.manifestCorrupted
+        } catch ServiceError.memoryNotFound {
+            throw ServiceError.memoryNotFound
+        } catch {
+            throw ServiceError.saveFailed
+        }
+    }
+
+    func removeMedia(memoryID: Memory.ID, mediaIDs: [UUID]) async throws -> Memory {
+        let rootURL = self.rootURL
+        let removedPaths: [String]
+        let updated: Memory
+        do {
+            (updated, removedPaths) = try await Task.detached {
+                try FileStorage.removingMedia(memoryID: memoryID, mediaIDs: mediaIDs, rootURL: rootURL)
+            }.value
+        } catch is DecodingError {
+            throw ServiceError.manifestCorrupted
+        } catch ServiceError.memoryNotFound {
+            throw ServiceError.memoryNotFound
+        } catch {
+            throw ServiceError.saveFailed
+        }
+
+        // Сначала манифест, потом файлы: сбой удаления не вернёт медиа в запись.
+        await Task.detached {
+            FileStorage.removeMemoryFiles(removedPaths, rootURL: rootURL)
+        }.value
+        return updated
     }
 }
 
@@ -145,6 +186,88 @@ private nonisolated enum FileStorage {
             }
             return paths
         }
+    }
+
+    /// Копирует медиа в `Media/<id>/` и обновляет запись манифеста.
+    /// Копирование потоковое, оригиналы в память не читаются.
+    /// При сбое уже скопированные файлы удаляются, манифест не пишется.
+    static func addingMedia(memoryID: Memory.ID, files: [MediaImportFile], rootURL: URL) throws -> Memory {
+        try manifestLock.withLock {
+            var current = try readManifest(rootURL: rootURL)
+            guard let index = current.firstIndex(where: { $0.id == memoryID }) else {
+                throw MemoryArchiveService.ServiceError.memoryNotFound
+            }
+
+            var copiedPaths: [String] = []
+            var photosToAdd: [MemoryMediaItem] = []
+            var videosToAdd: [MemoryMediaItem] = []
+            do {
+                for file in files {
+                    let itemID = UUID()
+                    let relativePath = "\(mediaDirectoryName)/\(memoryID.uuidString)/\(itemID.uuidString).\(fileExtension(of: file))"
+                    let destinationURL = rootURL.appendingPathComponent(relativePath)
+                    try FileManager.default.createDirectory(
+                        at: destinationURL.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    try FileManager.default.copyItem(at: file.sourceURL, to: destinationURL)
+                    copiedPaths.append(destinationURL.path)
+
+                    let byteSize = (try? FileManager.default.attributesOfItem(atPath: destinationURL.path))?[.size] as? Int64
+                    let item = MemoryMediaItem(
+                        id: itemID,
+                        relativePath: relativePath,
+                        duration: file.isVideo ? file.duration : nil,
+                        byteSize: byteSize
+                    )
+                    if file.isVideo {
+                        videosToAdd.append(item)
+                    } else {
+                        photosToAdd.append(item)
+                    }
+                }
+                current[index].photos.append(contentsOf: photosToAdd)
+                current[index].videos.append(contentsOf: videosToAdd)
+                try writeManifest(current, rootURL: rootURL)
+            } catch {
+                // Манифест не обновлён или обновлён частично: убираем копии, чтобы не оставлять мусор.
+                for path in copiedPaths {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
+                throw error
+            }
+            return current[index]
+        }
+    }
+
+    /// Удаляет медиа из записи и возвращает обновлённое воспоминание
+    /// с относительными путями удалённых файлов.
+    static func removingMedia(memoryID: Memory.ID, mediaIDs: [UUID], rootURL: URL) throws -> (Memory, [String]) {
+        try manifestLock.withLock {
+            var current = try readManifest(rootURL: rootURL)
+            guard let index = current.firstIndex(where: { $0.id == memoryID }) else {
+                throw MemoryArchiveService.ServiceError.memoryNotFound
+            }
+
+            let ids = Set(mediaIDs)
+            let removedPaths = (current[index].photos + current[index].videos)
+                .filter { ids.contains($0.id) }
+                .map(\.relativePath)
+
+            current[index].photos.removeAll { ids.contains($0.id) }
+            current[index].videos.removeAll { ids.contains($0.id) }
+            try writeManifest(current, rootURL: rootURL)
+            return (current[index], removedPaths)
+        }
+    }
+
+    /// Расширение файла для хранилища: из имени в галерее, иначе — тип медиа.
+    static func fileExtension(of file: MediaImportFile) -> String {
+        let pathExtension = (file.suggestedFilename as NSString).pathExtension.lowercased()
+        guard !pathExtension.isEmpty else {
+            return file.isVideo ? "mov" : "jpg"
+        }
+        return pathExtension
     }
 
     /// Удаляет папки и файлы воспоминания; отсутствующие пути пропускает.

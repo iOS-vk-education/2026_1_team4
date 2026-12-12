@@ -13,13 +13,26 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
     @State private var selectedTab: AppTab = .library
     @State private var playbackState: PlaybackState?
     @StateObject private var trackListViewModel: TrackListViewModel<LibraryService>
+    @StateObject private var memoryArchiveViewModel: MemoryArchiveViewModel
 
     private let playerService: PlayerService
+    private let memoryArchiveService: MemoryArchiveServiceProtocol
+    private let mediaLoader: MediaLoading
 
-    init(libraryService: LibraryService, playerService: PlayerService) {
+    init(
+        libraryService: LibraryService,
+        playerService: PlayerService,
+        memoryArchiveService: MemoryArchiveServiceProtocol,
+        mediaLoader: MediaLoading
+    ) {
         self.playerService = playerService
+        self.memoryArchiveService = memoryArchiveService
+        self.mediaLoader = mediaLoader
         _trackListViewModel = StateObject(
             wrappedValue: TrackListViewModel(libraryService: libraryService)
+        )
+        _memoryArchiveViewModel = StateObject(
+            wrappedValue: MemoryArchiveViewModel(archiveService: memoryArchiveService)
         )
     }
 
@@ -66,6 +79,12 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
                 FavoritesView(tracks: [], onPlayTrack: play)
             }
             .tint(AppColors.accent)
+        case .memories:
+            MemoryArchiveView(
+                viewModel: memoryArchiveViewModel,
+                archiveService: memoryArchiveService,
+                mediaLoader: mediaLoader
+            )
         }
     }
 
@@ -119,6 +138,8 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol, PlayerService: P
 #Preview {
     MainTabView(
         libraryService: TrackLibraryServiceMock(),
-        playerService: PlayerServiceMock()
+        playerService: PlayerServiceMock(),
+        memoryArchiveService: MemoryArchiveServiceMock(),
+        mediaLoader: PhotosMediaLoaderMock()
     )
 }

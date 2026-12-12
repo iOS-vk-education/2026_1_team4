@@ -4,6 +4,7 @@ enum AppTab: String, CaseIterable, Hashable {
     case player
     case library
     case favorites
+    case memories
 
     var title: String {
         switch self {
@@ -13,6 +14,8 @@ enum AppTab: String, CaseIterable, Hashable {
             return "Треки"
         case .favorites:
             return "Избранное"
+        case .memories:
+            return "Воспоминания"
         }
     }
 
@@ -24,6 +27,8 @@ enum AppTab: String, CaseIterable, Hashable {
             return "music.note.list"
         case .favorites:
             return "heart.fill"
+        case .memories:
+            return "photo.stack"
         }
     }
 

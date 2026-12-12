@@ -23,11 +23,14 @@ nonisolated struct MemoryMediaItem: Identifiable, Codable, Hashable, Sendable {
     /// Длительность видео в секундах; для фотографии — nil.
     /// Используется будущей временной шкалой видео.
     var duration: TimeInterval?
+    /// Размер файла в байтах; nil, если не удалось получить при импорте.
+    var byteSize: Int64?
 
-    init(id: UUID = UUID(), relativePath: String, duration: TimeInterval? = nil) {
+    init(id: UUID = UUID(), relativePath: String, duration: TimeInterval? = nil, byteSize: Int64? = nil) {
         self.id = id
         self.relativePath = relativePath
         self.duration = duration
+        self.byteSize = byteSize
     }
 }
 

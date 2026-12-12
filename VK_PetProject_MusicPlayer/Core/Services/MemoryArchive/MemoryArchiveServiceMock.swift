@@ -23,6 +23,7 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
         }
     }
 
+    let rootURL: URL
     var memories: [Memory] = []
     var error: ServiceError?
     var delay: Duration = .zero
@@ -30,6 +31,14 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
     private(set) var fetchCallCount = 0
     private(set) var saveCallCount = 0
     private(set) var deleteCallCount = 0
+    private(set) var addMediaCallCount = 0
+    private(set) var removeMediaCallCount = 0
+    /// Записи добавленного медиа; тесты проверяют вызовы, мок файлы не копирует.
+    private(set) var lastAddedFiles: [MediaImportFile] = []
+
+    init(rootURL: URL = FileManager.default.temporaryDirectory) {
+        self.rootURL = rootURL
+    }
 
     func fetch() async throws -> [Memory] {
         fetchCallCount += 1
@@ -59,5 +68,42 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
         deleteCallCount += 1
         if let error { throw error }
         memories.removeAll { $0.id == id }
+    }
+
+    func addMedia(memoryID: Memory.ID, files: [MediaImportFile]) async throws -> Memory {
+        addMediaCallCount += 1
+        if let error { throw error }
+        guard let index = memories.firstIndex(where: { $0.id == memoryID }) else {
+            throw ServiceError.unknown
+        }
+        lastAddedFiles = files
+        var photos = memories[index].photos
+        var videos = memories[index].videos
+        for (offset, file) in files.enumerated() {
+            let item = MemoryMediaItem(
+                relativePath: "Media/\(memoryID.uuidString)/mock-\(offset).jpg",
+                duration: file.isVideo ? file.duration : nil
+            )
+            if file.isVideo {
+                videos.append(item)
+            } else {
+                photos.append(item)
+            }
+        }
+        memories[index].photos = photos
+        memories[index].videos = videos
+        return memories[index]
+    }
+
+    func removeMedia(memoryID: Memory.ID, mediaIDs: [UUID]) async throws -> Memory {
+        removeMediaCallCount += 1
+        if let error { throw error }
+        guard let index = memories.firstIndex(where: { $0.id == memoryID }) else {
+            throw ServiceError.unknown
+        }
+        let ids = Set(mediaIDs)
+        memories[index].photos.removeAll { ids.contains($0.id) }
+        memories[index].videos.removeAll { ids.contains($0.id) }
+        return memories[index]
     }
 }

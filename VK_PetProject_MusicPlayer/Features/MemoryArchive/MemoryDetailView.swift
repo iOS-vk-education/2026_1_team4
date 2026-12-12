@@ -32,11 +32,18 @@ struct MemoryDetailView: View {
         static let maxSelectionCount = 30
         static let rowSpacing: CGFloat = 12
         static let thumbnailFrameSize: CGFloat = 56
+        static let postcardTitle = "Открытка"
+        static let postcardIcon = "photo.artframe"
     }
 
     @StateObject private var viewModel: MemoryDetailViewModel
     @State private var pickerSelection: [PhotosPickerItem] = []
     @State private var isMusicPickerPresented = false
+    @State private var isPostcardPresented = false
+
+    private let archiveService: MemoryArchiveServiceProtocol
+    private let trackLibrary: any TrackLibraryServiceProtocol
+    private let postcardRendering: PostcardRendering
 
     init(
         memoryID: Memory.ID,
@@ -44,8 +51,12 @@ struct MemoryDetailView: View {
         mediaLoader: MediaLoading,
         trackLibrary: any TrackLibraryServiceProtocol,
         network: any NetworkServiceProtocol,
-        audioDownloader: any MusicPreviewDownloading
+        audioDownloader: any MusicPreviewDownloading,
+        postcardRendering: PostcardRendering = ImageRendererPostcardRendering()
     ) {
+        self.archiveService = archiveService
+        self.trackLibrary = trackLibrary
+        self.postcardRendering = postcardRendering
         _viewModel = StateObject(
             wrappedValue: MemoryDetailViewModel(
                 memoryID: memoryID,
@@ -71,6 +82,18 @@ struct MemoryDetailView: View {
             .sheet(isPresented: $isMusicPickerPresented) {
                 MemoryMusicPickerView(viewModel: viewModel) {
                     isMusicPickerPresented = false
+                }
+            }
+            .navigationDestination(isPresented: $isPostcardPresented) {
+                if let memory = viewModel.memory {
+                    PostcardEditorView(
+                        viewModel: PostcardEditorViewModel(
+                            memoryID: memory.id,
+                            archiveService: archiveService,
+                            trackLibrary: trackLibrary,
+                            rendering: postcardRendering
+                        )
+                    )
                 }
             }
             .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
@@ -267,6 +290,17 @@ struct MemoryDetailView: View {
             ToolbarItem(placement: .topBarLeading) {
                 EditButton()
                     .accessibilityLabel(Constants.editTitle)
+            }
+        }
+        // Редактор открыток доступен только воспоминаниям-открыткам.
+        if viewModel.memory?.kind == .postcard {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isPostcardPresented = true
+                } label: {
+                    Image(systemName: Constants.postcardIcon)
+                }
+                .accessibilityLabel(Constants.postcardTitle)
             }
         }
     }

@@ -153,10 +153,37 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
+
+                Button {
+                    Task {
+                        await viewModel.generateVideo()
+                    }
+                } label: {
+                    Label("Сгенерировать видео", systemImage: "film")
+                }
+                .disabled(viewModel.isGeneratingVideo)
+
+                if viewModel.isGeneratingVideo {
+                    Label("Собираем видео...", systemImage: "hourglass")
+                        .foregroundStyle(.secondary)
+                }
+
+                if let videoURL = viewModel.generatedVideoFileURL {
+                    Label {
+                        Text("Видео-открытка готова")
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                    ShareLink("Поделиться видео", item: videoURL)
+                }
             }
         }
         .navigationTitle("Открытка")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await viewModel.load() }
         .alert("Ошибка", isPresented: errorAlertPresented, presenting: viewModel.errorMessage) { _ in
             Button("OK", role: .cancel) {
                 viewModel.dismissError()
@@ -242,7 +269,11 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
             get: { viewModel.errorMessage != nil },
             set: { presented in
                 if !presented {
-                    viewModel.dismissError()
+                    // Сеттер биндинга вызывается во время обновления view:
+                    // публикация @Published откладывается на следующий цикл.
+                    Task { @MainActor in
+                        viewModel.dismissError()
+                    }
                 }
             }
         )

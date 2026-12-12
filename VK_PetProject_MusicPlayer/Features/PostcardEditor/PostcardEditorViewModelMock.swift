@@ -35,6 +35,13 @@ final class PostcardEditorViewModelMock: PostcardEditorViewModelProtocol {
     var exportData = Data("postcard".utf8)
     var exportError: PostcardExportError?
 
+    var isGeneratingVideo = false
+    var generatedVideoRelativePath: String?
+    var generatedVideoFileURL: URL?
+
+    private(set) var generateVideoCallCount = 0
+    var videoError: String?
+
     var canvasSize: CGSize {
         PostcardCanvas.canvasSize(aspectRatio: aspectRatio)
     }
@@ -106,6 +113,16 @@ final class PostcardEditorViewModelMock: PostcardEditorViewModelProtocol {
             return
         }
         exportedFileRelativePath = "Export/mock/postcard.png"
+    }
+
+    func generateVideo() async {
+        generateVideoCallCount += 1
+        if let videoError {
+            errorMessage = videoError
+            return
+        }
+        generatedVideoRelativePath = "Export/mock/postcard.mp4"
+        generatedVideoFileURL = URL(fileURLWithPath: "/mock-media/postcard.mp4")
     }
 
     func dismissError() {

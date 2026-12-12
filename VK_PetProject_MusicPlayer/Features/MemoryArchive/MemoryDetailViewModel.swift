@@ -34,6 +34,8 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
     /// Текущая отложенная задача поиска: новый запрос отменяет устаревшую.
     private var itunesSearchTask: Task<Void, Never>?
     private var audioPlayer: AVAudioPlayer?
+    /// Потоковое превью iTunes: AVPlayer вместо AVAudioPlayer (падал на http-URL).
+    private var previewPlayer: AVPlayer?
 
     var storageRootURL: URL { archiveService.rootURL }
 
@@ -261,19 +263,34 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
 
     func togglePreviewPlayback(url: URL) {
         if playingPreviewURL == url {
-            audioPlayer?.stop()
-            audioPlayer = nil
-            playingPreviewURL = nil
+            stopPreviewPlayback()
             return
         }
-        audioPlayer?.stop()
-        // AVAudioPlayer принимает и локальный файл, и URL-поток превью.
-        guard let player = try? AVAudioPlayer(contentsOf: url) else {
-            errorMessage = "Не удалось воспроизвести файл."
-            return
-        }
-        player.play()
-        audioPlayer = player
+        stopPreviewPlayback()
         playingPreviewURL = url
+        if url.isFileURL {
+            // Локальный файл — AVAudioPlayer.
+            guard let player = try? AVAudioPlayer(contentsOf: url) else {
+                errorMessage = "Не удалось воспроизвести файл."
+                playingPreviewURL = nil
+                return
+            }
+            player.play()
+            audioPlayer = player
+        } else {
+            // Поток превью iTunes — AVPlayer: AVAudioPlayer на http-URL
+            // падает с Range out of bounds при разборе scheme.
+            let player = AVPlayer(url: url)
+            player.play()
+            previewPlayer = player
+        }
+    }
+
+    private func stopPreviewPlayback() {
+        audioPlayer?.stop()
+        audioPlayer = nil
+        previewPlayer?.pause()
+        previewPlayer = nil
+        playingPreviewURL = nil
     }
 }

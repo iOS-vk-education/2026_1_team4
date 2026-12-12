@@ -60,7 +60,10 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         }
     }
 
+    /// Файлы треков, которые вернёт `fileURL(for:)` (по умолчанию nil).
+    var fileURLs: [Track.ID: URL] = [:]
+
     func fileURL(for id: Track.ID) -> URL? {
-        nil
+        fileURLs[id]
     }
 }

@@ -27,6 +27,12 @@ protocol PostcardEditorViewModelProtocol: ObservableObject, AnyObject {
     var isExporting: Bool { get }
     /// Путь к последнему успешно экспортированному файлу (relativePath).
     var exportedFileRelativePath: String? { get }
+
+    var isGeneratingVideo: Bool { get }
+    /// Относительный путь к последнему сгенерированному видео-открытке.
+    var generatedVideoRelativePath: String? { get }
+    /// Полный URL сгенерированного видео (для ShareLink).
+    var generatedVideoFileURL: URL? { get }
     /// Строка «название — исполнитель» из метаданных музыки; nil, если музыки нет.
     var musicLine: String? { get }
 
@@ -46,5 +52,6 @@ protocol PostcardEditorViewModelProtocol: ObservableObject, AnyObject {
     func selectTextColor(_ color: Color)
     func selectPlacement(_ placement: PostcardTextPlacement)
     func exportPostcard() async
+    func generateVideo() async
     func dismissError()
 }

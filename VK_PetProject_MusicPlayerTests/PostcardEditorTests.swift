@@ -58,13 +58,15 @@ struct PostcardEditorViewModelTests {
         memory: Memory,
         rootURL: URL,
         rendering: PostcardRenderingMock = PostcardRenderingMock(),
-        trackLibrary: TrackLibraryServiceMock = TrackLibraryServiceMock(result: .success([]))
+        trackLibrary: TrackLibraryServiceMock = TrackLibraryServiceMock(result: .success([])),
+        videoComposer: VideoComposer = VideoComposerMock()
     ) -> PostcardEditorViewModel {
         PostcardEditorViewModel(
             memoryID: memory.id,
             archiveService: MemoryArchiveService(rootURL: rootURL),
             trackLibrary: trackLibrary,
-            rendering: rendering
+            rendering: rendering,
+            videoComposer: videoComposer
         )
     }
 
@@ -274,6 +276,146 @@ struct PostcardEditorViewModelTests {
         #expect(viewModel.exportedFileRelativePath == nil)
         let saved = try await service.memory(id: memory.id)
         #expect(saved?.exportedFile == nil)
+    }
+
+    // MARK: - Видео-открытка
+
+    private func makePixelImage() -> Data {
+        Data(
+            base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )!
+    }
+
+    @Test("generateVideo собирает сцену на каждое фото и сохраняет mp4")
+    func generateVideoWithPhotos() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+
+        let imageData = makePixelImage()
+        for name in ["p1.jpg", "p2.jpg"] {
+            try imageData.write(
+                to: rootURL.appendingPathComponent("Media/\(name)")
+            )
+        }
+        try Data("audio".utf8).write(to: rootURL.appendingPathComponent("Media/song.m4a"))
+
+        let memory = Memory(
+            title: "Видео-открытка",
+            photos: [
+                MemoryMediaItem(id: UUID(), relativePath: "Media/p1.jpg"),
+                MemoryMediaItem(id: UUID(), relativePath: "Media/p2.jpg"),
+            ],
+            music: MemoryMusic.remote(
+                trackID: 1,
+                title: "Композиция",
+                artistName: "Исполнитель",
+                artworkURL: nil,
+                pageURL: nil,
+                audioFileRelativePath: "Media/song.m4a"
+            ),
+            kind: .postcard
+        )
+        try await service.save(memory)
+
+        let composer = VideoComposerMock()
+        let viewModel = makeViewModel(
+            memory: memory,
+            rootURL: rootURL,
+            videoComposer: composer
+        )
+        await viewModel.load()
+        await viewModel.generateVideo()
+
+        #expect(composer.calls.count == 1)
+        let call = composer.calls.first
+        #expect(call?.sceneCount == 2)
+        #expect(call?.musicFileURL == rootURL.appendingPathComponent("Media/song.m4a"))
+        #expect(call?.secondsPerScene == 3)
+        #expect(viewModel.generatedVideoRelativePath?.hasSuffix(".mp4") == true)
+        #expect(viewModel.generatedVideoFileURL != nil)
+        #expect(viewModel.isGeneratingVideo == false)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test("generateVideo без фото и музыки делает одну тихую сцену")
+    func generateVideoWithoutPhotosAndMusic() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let memory = Memory(title: "Тихое видео", kind: .postcard)
+        try await service.save(memory)
+
+        let composer = VideoComposerMock()
+        let viewModel = makeViewModel(
+            memory: memory,
+            rootURL: rootURL,
+            videoComposer: composer
+        )
+        await viewModel.load()
+        await viewModel.generateVideo()
+
+        let call = composer.calls.first
+        #expect(call?.sceneCount == 1)
+        #expect(call?.musicFileURL == nil)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test("generateVideo использует файл локального трека")
+    func generateVideoWithLocalTrack() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+
+        let track = Track(title: "Локальный", artist: "Кто-то", duration: 30, artworkColor: .blue)
+        let trackFile = rootURL.appendingPathComponent("Media/local.m4a")
+        try Data("audio".utf8).write(to: trackFile)
+
+        let memory = Memory(
+            title: "Локальная музыка",
+            music: .local(trackID: track.id),
+            kind: .postcard
+        )
+        try await service.save(memory)
+
+        let trackLibrary = TrackLibraryServiceMock(result: .success([track]))
+        trackLibrary.fileURLs[track.id] = trackFile
+        let composer = VideoComposerMock()
+        let viewModel = makeViewModel(
+            memory: memory,
+            rootURL: rootURL,
+            trackLibrary: trackLibrary,
+            videoComposer: composer
+        )
+        await viewModel.load()
+        await viewModel.generateVideo()
+
+        let call = composer.calls.first
+        #expect(call?.musicFileURL == trackFile)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test("ошибка компоновки показывает сообщение")
+    func generateVideoError() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let memory = Memory(title: "Тест", kind: .postcard)
+        try await service.save(memory)
+
+        let composer = VideoComposerMock()
+        composer.error = .exportFailed("нет места")
+        let viewModel = makeViewModel(
+            memory: memory,
+            rootURL: rootURL,
+            videoComposer: composer
+        )
+        await viewModel.load()
+        await viewModel.generateVideo()
+
+        #expect(viewModel.errorMessage?.contains("нет места") == true)
+        #expect(viewModel.generatedVideoRelativePath == nil)
+        #expect(viewModel.isGeneratingVideo == false)
     }
 }
 

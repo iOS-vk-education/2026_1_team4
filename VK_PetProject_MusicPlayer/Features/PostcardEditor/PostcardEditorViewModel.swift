@@ -19,6 +19,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     private let archiveService: MemoryArchiveServiceProtocol
     private let trackLibrary: any TrackLibraryServiceProtocol
     private let rendering: PostcardRendering
+    private let videoComposer: VideoComposer
 
     // MARK: - Published state
 
@@ -40,6 +41,10 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     @Published private(set) var isExporting = false
     @Published private(set) var exportedFileRelativePath: String?
     @Published private(set) var musicLine: String?
+
+    @Published private(set) var isGeneratingVideo = false
+    @Published private(set) var generatedVideoRelativePath: String?
+    @Published private(set) var generatedVideoFileURL: URL?
 
     /// Все треки библиотеки — для разрешения локального трека воспоминания.
     private var localTracks: [Track] = []
@@ -71,12 +76,14 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         memoryID: Memory.ID,
         archiveService: MemoryArchiveServiceProtocol,
         trackLibrary: any TrackLibraryServiceProtocol,
-        rendering: PostcardRendering
+        rendering: PostcardRendering,
+        videoComposer: VideoComposer = AVFoundationVideoComposer()
     ) {
         self.memoryID = memoryID
         self.archiveService = archiveService
         self.trackLibrary = trackLibrary
         self.rendering = rendering
+        self.videoComposer = videoComposer
 
         let defaultTemplate = PostcardTemplates.polaroid
         self.template = defaultTemplate
@@ -213,7 +220,71 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         }
     }
 
+    // MARK: - Видео
+
+    /// Собирает видео-открытку: по одному кадру-сцене на каждое фото
+    /// (или одна текстовая карточка, если фото нет), музыка из воспоминания.
+    func generateVideo() async {
+        guard let memory else {
+            errorMessage = "Воспоминание не загружено."
+            return
+        }
+        isGeneratingVideo = true
+        defer { isGeneratingVideo = false }
+
+        do {
+            let photoItems: [MemoryMediaItem?] = memory.photos.isEmpty ? [nil] : memory.photos
+            var scenes: [UIImage] = []
+            for item in photoItems {
+                await selectPhoto(item)
+                let data = try rendering.render(state: renderState)
+                guard let image = UIImage(data: data) else {
+                    throw PostcardExportError.renderingFailed
+                }
+                scenes.append(image)
+            }
+
+            let musicFileURL = await resolveMusicFileURL(memory.music)
+            let stamp = Self.timestampFormatter.string(from: Date())
+            let relativePath = "Export/\(memory.id.uuidString)/postcard-\(stamp).mp4"
+            let outputURL = archiveService.rootURL.appendingPathComponent(relativePath)
+            try FileManager.default.createDirectory(
+                at: outputURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try await videoComposer.composeVideo(
+                sceneImages: scenes,
+                musicFileURL: musicFileURL,
+                outputURL: outputURL,
+                secondsPerScene: 3
+            )
+
+            generatedVideoRelativePath = relativePath
+            generatedVideoFileURL = outputURL
+        } catch let error as VideoComposerError {
+            errorMessage = error.errorDescription
+        } catch let error as PostcardExportError {
+            errorMessage = error.errorDescription
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: - Helpers
+
+    /// Полный URL аудиофайла воспоминания: для iTunes — скачанный файл в хранилище,
+    /// для локального трека — файл библиотеки треков.
+    private func resolveMusicFileURL(_ music: MemoryMusic?) async -> URL? {
+        switch music {
+        case .remote(_, _, _, _, _, let audioFileRelativePath):
+            guard let audioFileRelativePath else { return nil }
+            return archiveService.rootURL.appendingPathComponent(audioFileRelativePath)
+        case .local(let trackID):
+            return trackLibrary.fileURL(for: trackID)
+        case nil:
+            return nil
+        }
+    }
 
     private func resolveMusicLine(_ music: MemoryMusic?) async -> String? {
         switch music {

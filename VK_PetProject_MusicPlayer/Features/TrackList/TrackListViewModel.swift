@@ -14,6 +14,7 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
     @Published private(set) var selectedTrack: Track? = nil
     @Published private(set) var isSelectionMode = false
     @Published private(set) var selectedTrackIDs: Set<Track.ID> = []
+    @Published private(set) var importErrorMessage: String?
 
     private let libraryService: Service
 
@@ -23,30 +24,38 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
 
     func loadTracks() async {
         state = .loading
-        let result = await libraryService.fetch()
-        switch result {
-        case .success(let tracks):
-            if tracks.isEmpty {
-                state = .empty
-            } else {
-                state = .content(tracks)
-            }
-        case .failure(let error):
+        do {
+            let tracks = try await libraryService.fetch()
+            state = tracks.isEmpty ? .empty : .content(tracks)
+        } catch {
             state = .error(error.localizedDescription)
         }
     }
 
-    func addDemoTrack() async {
-        guard let url = Bundle.main.url(forResource: "music", withExtension: "mp3") else {
-            state = .error("Файл music.mp3 не найден в бандле приложения.")
-            return
-        }
-        let result = await libraryService.importTracks(from: [url])
+    func handleImportSelection(_ result: Result<[URL], Error>) async {
         switch result {
-        case .success:
-            await loadTracks()
+        case .success(let urls):
+            await importTracks(from: urls)
         case .failure(let error):
-            state = .error(error.localizedDescription)
+            guard !isUserCancellation(error) else { return }
+            importErrorMessage = error.localizedDescription
+        }
+    }
+
+    func importTracks(from urls: [URL]) async {
+        guard !urls.isEmpty else { return }
+        do {
+            _ = try await libraryService.importTracks(from: urls)
+            await loadTracks()
+        } catch {
+            importErrorMessage = error.localizedDescription
+        }
+    }
+
+    func dismissImportError() {
+        guard importErrorMessage != nil else { return }
+        Task { @MainActor in
+            importErrorMessage = nil
         }
     }
 
@@ -87,17 +96,21 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
 
         guard case .content(let tracks) = state, !ids.isEmpty else { return }
 
-        let result = await libraryService.delete(ids: ids)
-        switch result {
-        case .success:
+        do {
+            try await libraryService.delete(ids: ids)
             let remaining = tracks.filter { !ids.contains($0.id) }
             state = remaining.isEmpty ? .empty : .content(remaining)
 
             if let selectedTrack, ids.contains(selectedTrack.id) {
                 self.selectedTrack = nil
             }
-        case .failure(let error):
+        } catch {
             state = .error(error.localizedDescription)
         }
+    }
+
+    private func isUserCancellation(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSCocoaErrorDomain && error.code == NSUserCancelledError
     }
 }

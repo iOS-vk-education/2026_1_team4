@@ -14,6 +14,7 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
     @Published private(set) var selectedTrack: Track? = nil
     @Published private(set) var isSelectionMode = false
     @Published private(set) var selectedTrackIDs: Set<Track.ID> = []
+    @Published private(set) var importErrorMessage: String?
 
     init(state: TrackListViewState = .content(Track.samples)) {
         self.state = state
@@ -21,8 +22,20 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
 
     func loadTracks() async {}
 
-    func addDemoTrack() async {
-        guard let sample = Track.samples.first else { return }
+    func handleImportSelection(_ result: Result<[URL], Error>) async {
+        switch result {
+        case .success(let urls):
+            await importTracks(from: urls)
+        case .failure(let error):
+            let nsError = error as NSError
+            let isCancelled = nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
+            guard !isCancelled else { return }
+            importErrorMessage = error.localizedDescription
+        }
+    }
+
+    func importTracks(from urls: [URL]) async {
+        guard !urls.isEmpty, let sample = Track.samples.first else { return }
         let track = Track(
             title: sample.title,
             artist: sample.artist,
@@ -33,6 +46,13 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
             state = .content(tracks + [track])
         } else {
             state = .content([track])
+        }
+    }
+
+    func dismissImportError() {
+        guard importErrorMessage != nil else { return }
+        Task { @MainActor in
+            importErrorMessage = nil
         }
     }
 

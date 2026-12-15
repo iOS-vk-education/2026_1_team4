@@ -10,8 +10,6 @@ import Combine
 
 private enum Constants {
     static let title = "Сейчас играет"
-    static let closeIcon = "xmark.circle.fill"
-    static let closeLabel = "Закрыть"
     static let placeholderIcon = "music.note"
     static let sectionSpacing: CGFloat = 24
     static let textSpacing: CGFloat = 4
@@ -22,7 +20,6 @@ private enum Constants {
 
 struct PlayerView<VM: PlayerViewModelProtocol>: View {
     @StateObject private var viewModel: VM
-    @Environment(\.dismiss) private var dismiss
 
     init(viewModel: VM) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -53,15 +50,6 @@ struct PlayerView<VM: PlayerViewModelProtocol>: View {
             .background(AppColors.background.ignoresSafeArea())
             .navigationTitle(Constants.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: { dismiss() }) {
-                        Image(systemName: Constants.closeIcon)
-                            .foregroundStyle(AppColors.textSecondary)
-                    }
-                    .accessibilityLabel(Constants.closeLabel)
-                }
-            }
             .onAppear { viewModel.onAppear() }
         }
         .tint(AppColors.accent)

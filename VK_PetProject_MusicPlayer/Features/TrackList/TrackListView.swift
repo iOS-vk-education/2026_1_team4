@@ -38,12 +38,12 @@ private enum Constants {
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
-    private let playerService: any PlayerServiceProtocol
+    private let onPlayTrack: (Track) -> Void
     @State private var isDeleteAlertPresented = false
 
-    init(viewModel: VM, playerService: any PlayerServiceProtocol) {
+    init(viewModel: VM, onPlayTrack: @escaping (Track) -> Void) {
         _viewModel = StateObject(wrappedValue: viewModel)
-        self.playerService = playerService
+        self.onPlayTrack = onPlayTrack
     }
 
     var body: some View {
@@ -56,9 +56,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
                 .task { await viewModel.loadTracks() }
         }
         .tint(AppColors.accent)
-        .sheet(item: selectedTrackBinding) { track in
-            PlayerView(viewModel: PlayerViewModel(track: track, playerService: playerService))
-        }
         .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
             Button(Constants.deleteTitle, role: .destructive) {
                 confirmDeletion()
@@ -74,15 +71,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     private var navigationTitle: String {
         guard viewModel.isSelectionMode else { return Constants.title }
         return String(format: Constants.selectionTitleFormat, viewModel.selectedTrackIDs.count)
-    }
-
-    private var selectedTrackBinding: Binding<Track?> {
-        Binding(
-            get: { viewModel.selectedTrack },
-            set: { newValue in
-                if newValue == nil { viewModel.clearSelection() }
-            }
-        )
     }
 
     // MARK: - Навигация
@@ -219,6 +207,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             return
         }
         viewModel.didSelectTrack(track)
+        onPlayTrack(track)
     }
 
     private func requestDeletion(of track: Track, afterSwipe: Bool) {
@@ -244,13 +233,13 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 // MARK: - Превью
 
 #Preview("Список") {
-    TrackListView(viewModel: TrackListViewModelMock(), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(), onPlayTrack: { _ in })
 }
 
 #Preview("Загрузка") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .loading), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .loading), onPlayTrack: { _ in })
 }
 
 #Preview("Пусто") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .empty), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .empty), onPlayTrack: { _ in })
 }

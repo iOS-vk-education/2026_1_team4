@@ -33,31 +33,47 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         self.delay = delay
     }
 
-    func fetch() async -> Result<[Track], ServiceError> {
+    func fetch() async throws -> [Track] {
         fetchCallCount += 1
         if delay != .zero {
             try? await Task.sleep(for: delay)
         }
-        return result
+        return try result.get()
     }
 
-    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
+    func importTracks(from urls: [URL]) async throws -> [Track] {
         switch result {
         case .success(let tracks):
             result = .success(tracks + importedTracks)
-            return .success(importedTracks)
+            return importedTracks
         case .failure(let error):
-            return .failure(error)
+            throw error
         }
     }
 
-    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
+    func addTrack(_ track: Track, fileURL: URL) async throws {
+        switch result {
+        case .success(let tracks):
+            result = .success([track] + tracks)
+        case .failure(let error):
+            throw error
+        }
+        fileURLs[track.id] = fileURL
+    }
+
+    func delete(ids: Set<Track.ID>) async throws {
         switch result {
         case .success(let tracks):
             result = .success(tracks.filter { !ids.contains($0.id) })
-            return .success(())
         case .failure(let error):
-            return .failure(error)
+            throw error
         }
+    }
+
+    /// Файлы треков, которые вернёт `fileURL(for:)` (по умолчанию nil).
+    var fileURLs: [Track.ID: URL] = [:]
+
+    func fileURL(for id: Track.ID) -> URL? {
+        fileURLs[id]
     }
 }

@@ -8,11 +8,12 @@
 import SwiftUI
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 private enum Constants {
     static let title = "Библиотека"
     static let selectionTitleFormat = "Выбрано: %d"
-    static let addTitle = "Добавить"
+    static let addTitle = "Добавить MP3"
     static let addIcon = "plus"
     static let selectTitle = "Выбрать"
     static let doneTitle = "Готово"
@@ -22,6 +23,8 @@ private enum Constants {
     static let deleteConfirmationTitle = "Удалить треки?"
     static let deleteConfirmationMessage = "Треки будут удалены из библиотеки. Отменить это действие нельзя."
     static let cancelTitle = "Отмена"
+    static let importErrorTitle = "Ошибка импорта"
+    static let okTitle = "OK"
     static let loadingText = "Загружаем треки…"
     static let emptyTitle = "Пока пусто"
     static let emptySubtitle = "Треки не найдены"
@@ -38,12 +41,13 @@ private enum Constants {
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
-    private let playerService: any PlayerServiceProtocol
+    private let onPlayTrack: (Track) -> Void
     @State private var isDeleteAlertPresented = false
+    @State private var isImporterPresented = false
 
-    init(viewModel: VM, playerService: any PlayerServiceProtocol) {
+    init(viewModel: VM, onPlayTrack: @escaping (Track) -> Void) {
         _viewModel = StateObject(wrappedValue: viewModel)
-        self.playerService = playerService
+        self.onPlayTrack = onPlayTrack
     }
 
     var body: some View {
@@ -56,9 +60,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
                 .task { await viewModel.loadTracks() }
         }
         .tint(AppColors.accent)
-        .sheet(item: selectedTrackBinding) { track in
-            PlayerView(viewModel: PlayerViewModel(track: track, playerService: playerService))
-        }
         .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
             Button(Constants.deleteTitle, role: .destructive) {
                 confirmDeletion()
@@ -68,6 +69,18 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             }
         } message: {
             Text(Constants.deleteConfirmationMessage)
+        }
+        .fileImporter(
+            isPresented: $isImporterPresented,
+            allowedContentTypes: [.mp3],
+            allowsMultipleSelection: false
+        ) { result in
+            Task { await viewModel.handleImportSelection(result) }
+        }
+        .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
+            Button(Constants.okTitle, role: .cancel) {}
+        } message: {
+            Text(viewModel.importErrorMessage ?? "")
         }
     }
 
@@ -85,6 +98,15 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         )
     }
 
+    private var isImportErrorPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.importErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissImportError() }
+            }
+        )
+    }
+
     // MARK: - Навигация
 
     @ToolbarContentBuilder
@@ -92,7 +114,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         if showsAddButton {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    Task { await viewModel.addDemoTrack() }
+                    isImporterPresented = true
                 } label: {
                     Image(systemName: Constants.addIcon)
                 }
@@ -219,6 +241,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             return
         }
         viewModel.didSelectTrack(track)
+        onPlayTrack(track)
     }
 
     private func requestDeletion(of track: Track, afterSwipe: Bool) {
@@ -244,13 +267,13 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 // MARK: - Превью
 
 #Preview("Список") {
-    TrackListView(viewModel: TrackListViewModelMock(), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(), onPlayTrack: { _ in })
 }
 
 #Preview("Загрузка") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .loading), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .loading), onPlayTrack: { _ in })
 }
 
 #Preview("Пусто") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .empty), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .empty), onPlayTrack: { _ in })
 }

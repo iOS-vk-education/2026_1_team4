@@ -24,5 +24,4 @@ protocol PlayerViewModelProtocol: ObservableObject {
     func backwardTapped()
     func forwardTapped()
     func scrubChanged(_ progress: Double)
-    func scrubEnded()
 }

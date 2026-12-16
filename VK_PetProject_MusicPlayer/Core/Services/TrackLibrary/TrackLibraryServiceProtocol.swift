@@ -9,13 +9,19 @@ import Foundation
 
 @MainActor
 protocol TrackLibraryServiceProtocol {
-    associatedtype ErrorType: Error
-
-    func fetch() async -> Result<[Track], ErrorType>
+    func fetch() async throws -> [Track]
 
     /// Копирует аудио в хранилище и сохраняет метаданные; исходные файлы не трогает.
-    func importTracks(from urls: [URL]) async -> Result<[Track], ErrorType>
+    func importTracks(from urls: [URL]) async throws -> [Track]
+
+    /// Добавляет трек с готовым аудиофайлом и заданными метаданными
+    /// (импорт композиции из iTunes в библиотеку треков).
+    func addTrack(_ track: Track, fileURL: URL) async throws
 
     /// Удаляет треки из библиотеки вместе с копиями аудио в контейнере.
-    func delete(ids: Set<Track.ID>) async -> Result<Void, ErrorType>
+    func delete(ids: Set<Track.ID>) async throws
+
+    /// Путь к аудиофайлу трека в хранилище библиотеки; nil, если файл не найден.
+    /// Нужен для прослушивания выбранной композиции в пикере музыки воспоминания.
+    func fileURL(for id: Track.ID) -> URL?
 }

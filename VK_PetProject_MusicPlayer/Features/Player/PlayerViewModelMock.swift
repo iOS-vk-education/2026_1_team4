@@ -64,6 +64,4 @@ final class PlayerViewModelMock: PlayerViewModelProtocol {
     func scrubChanged(_ progress: Double) {
         self.progress = min(max(0, progress), 1)
     }
-
-    func scrubEnded() {}
 }

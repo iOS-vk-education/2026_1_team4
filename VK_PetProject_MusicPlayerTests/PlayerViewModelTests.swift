@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import VK_PetProject_MusicPlayer
 
@@ -87,22 +88,11 @@ struct PlayerViewModelTests {
         #expect(spy.seekCalls == [0, 100])
     }
 
-    @Test("Слайдер не дёргает сервис до конца жеста")
-    func scrubDoesNotSeek() {
+    @Test("Слайдер перематывает сразу, без ожидания конца жеста")
+    func scrubSeeksImmediately() {
         let (sut, spy, _) = makeSUT()
 
         sut.scrubChanged(0.5)
-
-        #expect(spy.seekCalls.isEmpty)
-        #expect(sut.progress == 0.5)
-    }
-
-    @Test("Конец жеста применяет перемотку")
-    func scrubEndedSeeks() {
-        let (sut, spy, _) = makeSUT()
-
-        sut.scrubChanged(0.5)
-        sut.scrubEnded()
 
         #expect(spy.seekCalls == [50])
     }
@@ -140,7 +130,7 @@ struct PlayerViewModelTests {
     func onAppearLoadsDifferentTrack() {
         let (sut, spy, _) = makeSUT()
         spy.emit(PlaybackState(
-            track: Track(title: "Other", artist: "Artist", duration: 100, artworkColor: "blue"),
+            track: Track(title: "Other", artist: "Artist", duration: 100, artworkColor: .blue),
             isPlaying: true,
             currentTime: 40,
             duration: 100
@@ -152,16 +142,15 @@ struct PlayerViewModelTests {
         #expect(spy.playCallCount == 1)
     }
 
-    @Test("Конец жеста показывает выбранное время, а не прежнее")
-    func scrubEndedShowsSelectedTime() {
-        let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: "red")
+    @Test("Скраб показывает выбранное время, а не прежнее")
+    func scrubShowsSelectedTime() {
+        let track = Track(title: "Test", artist: "Artist", duration: 100, artworkColor: .red)
         let service = PlayerServiceMock()
         let sut = PlayerViewModel(track: track, playerService: service)
         service.load(track: track)
         service.seek(to: 10)
 
         sut.scrubChanged(0.6)
-        sut.scrubEnded()
 
         #expect(sut.currentTimeText == "1:00")
     }
@@ -172,7 +161,7 @@ struct PlayerViewModelTests {
             title: "Test",
             artist: "Artist",
             duration: duration,
-            artworkColor: "red"
+            artworkColor: .red
         )
         let spy = PlayerServiceSpy()
         let sut = PlayerViewModel(track: track, playerService: spy)

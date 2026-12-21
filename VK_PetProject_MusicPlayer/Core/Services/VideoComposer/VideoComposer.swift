@@ -8,8 +8,21 @@
 import AVFoundation
 import UIKit
 
-/// Компоновка видео-открытки: статичные кадры-сцены + музыкальная дорожка.
+struct VideoScene {
+    let background: UIImage
+    var clip: Clip?
+
+    struct Clip {
+        let url: URL
+        let item: MemoryMediaItem
+        let frame: CGRect
+        let rotation: Double
+    }
+}
+
 protocol VideoComposer {
+    func composeTimeline(_ scenes: [VideoScene], music: URL?, output: URL) async throws
+
     /// Собирает mp4 в `outputURL`: каждая сцена показывается `secondsPerScene` секунд.
     /// Если `musicFileURL` nil — видео без звука.
     func composeVideo(
@@ -40,7 +53,7 @@ enum VideoComposerError: LocalizedError {
 /// MVP-реализация на AVFoundation: два прохода.
 /// shortcut: кадры статичные, без Ken Burns и кроссфейдов; апгрейд — AVMutableVideoComposition с инструкциями анимации.
 final class AVFoundationVideoComposer: VideoComposer {
-    nonisolated private static let framesPerSecond: Int32 = 10
+    nonisolated static let framesPerSecond: Int32 = 10
 
     func composeVideo(
         sceneImages: [UIImage],
@@ -77,7 +90,7 @@ final class AVFoundationVideoComposer: VideoComposer {
     // MARK: - Проход 1: запись кадров
 
     @concurrent
-    private static func writeSilentVideo(
+    static func writeSilentVideo(
         frames: [UIImage],
         size: CGSize,
         secondsPerScene: Double,

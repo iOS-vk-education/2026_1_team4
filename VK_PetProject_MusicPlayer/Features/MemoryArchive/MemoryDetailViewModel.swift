@@ -58,6 +58,11 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         self.searchDebounceDuration = searchDebounceDuration
     }
 
+    func prepareForEditing(_ current: Memory) {
+        memory = current
+        errorMessage = nil
+    }
+
     func rename(to title: String) async {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var memory, !trimmed.isEmpty, trimmed != memory.title else { return }
@@ -324,7 +329,7 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         }
     }
 
-    private func stopPreviewPlayback() {
+    func stopPreviewPlayback() {
         audioPlayer?.stop()
         audioPlayer = nil
         previewPlayer?.pause()

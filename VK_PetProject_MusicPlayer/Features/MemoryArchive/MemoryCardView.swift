@@ -7,17 +7,20 @@ struct MemoryCardView: View {
     @State private var byteSize: Int64?
     @State private var duration: TimeInterval?
 
-    private var icon: String { memory.kind == .postcard ? "photo" : "video" }
+    private var icon: String {
+        if let file = memory.exportedFile { return file.hasSuffix(".mp4") ? "video" : "photo" }
+        return memory.videos.isEmpty ? "photo" : "video"
+    }
 
     var body: some View {
         AppColors.surface
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let photo = memory.photos.first {
+                if let photo = memory.timeline.first {
                     GeometryReader { proxy in
                         MemoryMediaThumbnail(
                             fileURL: rootURL.appendingPathComponent(photo.relativePath),
-                            isVideo: false,
+                            isVideo: memory.videos.contains(photo),
                             size: proxy.size.width
                         )
                     }
@@ -54,7 +57,7 @@ struct MemoryCardView: View {
                         .lineLimit(2)
                     HStack {
                         Image(systemName: icon)
-                            .accessibilityLabel(memory.kind == .postcard ? Text("Фотооткрытка") : Text("Видео"))
+                            .accessibilityLabel(icon == "photo" ? Text("Фотооткрытка") : Text("Видео"))
                         Text(memory.eventDate ?? memory.createdAt, format: .dateTime.day().month(.abbreviated))
                     }
                     .font(AppFonts.caption)

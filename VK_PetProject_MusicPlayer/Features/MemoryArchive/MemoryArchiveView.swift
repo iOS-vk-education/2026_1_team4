@@ -49,16 +49,6 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                 content
             }
             .navigationTitle("Воспоминания")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        creationOptions
-                    } label: {
-                        Label("Создать", systemImage: "plus")
-                    }
-                    .disabled(isCreating || viewModel.state == .loading)
-                }
-            }
             .background(AppColors.background.ignoresSafeArea())
             .task { await viewModel.loadMemories() }
             .navigationDestination(for: Memory.ID.self) { memoryID in
@@ -86,15 +76,9 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
         }
     }
 
-    @ViewBuilder
-    private var creationOptions: some View {
-        Button("Фотооткрытка", systemImage: "photo") { createMemory(kind: .postcard) }
-        Button("Видео", systemImage: "video") { createMemory(kind: .video) }
-    }
-
     private var createButton: some View {
-        Menu {
-            creationOptions
+        Button {
+            createMemory()
         } label: {
             Label("Создать", systemImage: "plus")
                 .frame(maxWidth: .infinity)
@@ -105,12 +89,12 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
         .padding()
     }
 
-    private func createMemory(kind: MemoryKind) {
+    private func createMemory() {
         guard !isCreating else { return }
         isCreating = true
         Task {
             defer { isCreating = false }
-            if let id = await viewModel.createMemory(kind: kind) {
+            if let id = await viewModel.createMemory(kind: .postcard) {
                 path.append(id)
             }
         }
@@ -134,7 +118,7 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                 EmptyStateView(
                     icon: "photo.stack",
                     title: String(localized: "Создайте первое воспоминание"),
-                    subtitle: String(localized: "Выберите фотооткрытку или видео, добавьте фото и музыку.")
+                    subtitle: String(localized: "Добавьте фотографии, видео и музыку, затем выберите оформление.")
                 )
                 .multilineTextAlignment(.center)
                 .padding()

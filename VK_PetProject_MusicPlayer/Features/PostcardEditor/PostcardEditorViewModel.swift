@@ -120,6 +120,71 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         }
     }
 
+    /// Обновляем вложения, сохраняя несохранённый текст и оформление.
+    func updateMedia(_ updated: Memory) async {
+        memory = updated
+        if photoItem.map(updated.photos.contains) != true {
+            await selectPhoto(updated.photos.first)
+        }
+        localTracks = []
+        musicLine = await resolveMusicLine(updated.music)
+    }
+
+    @Published private(set) var orderSave: Task<Void, Never>?
+
+    func saveDraft() async {
+        await orderSave?.value
+        guard var updated = memory else { return }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { updated.title = name }
+        updated.details = caption
+        updated.eventDate = eventDate
+        updated.templateID = template.id
+        updated.postcardSettings = settings(photoID: photoItem?.id)
+        if updated != memory { await persist(updated) }
+    }
+
+    func moveMedia(from source: IndexSet, to destination: Int) {
+        guard orderSave == nil, let original = memory else { return }
+        var items = original.timeline
+        guard !source.isEmpty, source.allSatisfy(items.indices.contains),
+              (0...items.count).contains(destination) else { return }
+        items.move(fromOffsets: source, toOffset: destination)
+        guard items != original.timeline else { return }
+        var updated = original
+        updated.setTimeline(items)
+
+        // Фиксируем кадры до сброса жеста, не дожидаясь записи манифеста.
+        memory = updated
+        orderSave = Task {
+            defer { orderSave = nil }
+            do {
+                try await archiveService.save(updated)
+            } catch {
+                memory = original
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func trimVideo(id: UUID, start: Double, end: Double, duration: Double) async {
+        guard var updated = memory, let index = updated.videos.firstIndex(where: { $0.id == id }),
+              duration.isFinite, start >= 0, end <= duration, start < end else { return }
+        updated.videos[index].duration = duration
+        updated.videos[index].trimStart = start
+        updated.videos[index].trimEnd = end
+        await persist(updated)
+    }
+
+    private func persist(_ updated: Memory) async {
+        do {
+            try await archiveService.save(updated)
+            memory = updated
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     // MARK: - Пресеты
 
     func makePreset(name: String) async throws -> PostcardPreset {
@@ -293,15 +358,25 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             if memory.music != nil && musicFileURL == nil {
                 throw VideoComposerError.exportFailed("выберите музыку заново — файл не найден")
             }
-            let photoItems: [MemoryMediaItem?] = memory.photos.isEmpty ? [nil] : memory.photos
-            var scenes: [UIImage] = []
-            for item in photoItems {
-                await selectPhoto(item)
-                let data = try rendering.render(state: renderState)
-                guard let image = UIImage(data: data) else {
-                    throw PostcardExportError.renderingFailed
+            let items: [MemoryMediaItem?] = memory.timeline.isEmpty ? [nil] : memory.timeline
+            let videoIDs = Set(memory.videos.map(\.id))
+            var scenes: [VideoScene] = []
+            for item in items {
+                var clip: VideoScene.Clip?
+                if let item, videoIDs.contains(item.id) {
+                    photoImage = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+                        UIColor.black.setFill()
+                        context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+                    }
+                    clip = VideoScene.Clip(url: photoFileURL(item), item: item,
+                                           frame: PostcardCanvas.clipFrame(for: renderState),
+                                           rotation: template.photoRotationDegrees)
+                } else {
+                    await selectPhoto(item)
                 }
-                scenes.append(image)
+                let data = try rendering.render(state: renderState)
+                guard let image = UIImage(data: data) else { throw PostcardExportError.renderingFailed }
+                scenes.append(VideoScene(background: image, clip: clip))
             }
 
             let stamp = UUID().uuidString
@@ -313,12 +388,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             )
             var completed = false
             defer { if !completed { try? FileManager.default.removeItem(at: outputURL) } }
-            try await videoComposer.composeVideo(
-                sceneImages: scenes,
-                musicFileURL: musicFileURL,
-                outputURL: outputURL,
-                secondsPerScene: 3
-            )
+            try await videoComposer.composeTimeline(scenes, music: musicFileURL, output: outputURL)
 
             try await saveExport(memory, path: relativePath, photoID: selectedPhoto?.id)
             completed = true
@@ -395,14 +465,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         return formatter
     }()
 
-    private func saveExport(_ original: Memory, path: String, photoID: UUID?) async throws {
-        var updated = original
-        updated.templateID = template.id
-        updated.title = title
-        updated.details = caption
-        updated.eventDate = eventDate
-        updated.exportedFile = path
-        updated.postcardSettings = PostcardSettings(
+    private func settings(photoID: UUID?) -> PostcardSettings {
+        PostcardSettings(
             aspectRatio: aspectRatio,
             font: fontChoice,
             placement: placement,
@@ -410,6 +474,16 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             photoID: photoID,
             texture: template.texture
         )
+    }
+
+    private func saveExport(_ original: Memory, path: String, photoID: UUID?) async throws {
+        var updated = original
+        updated.templateID = template.id
+        updated.title = title
+        updated.details = caption
+        updated.eventDate = eventDate
+        updated.exportedFile = path
+        updated.postcardSettings = settings(photoID: photoID)
         do {
             try await archiveService.save(updated)
         } catch {

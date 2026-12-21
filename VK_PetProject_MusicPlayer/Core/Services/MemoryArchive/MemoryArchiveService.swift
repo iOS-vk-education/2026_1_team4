@@ -199,6 +199,7 @@ private nonisolated enum FileStorage {
             }
 
             var copiedPaths: [String] = []
+            var order = current[index].timeline.map(\.id)
             var photosToAdd: [MemoryMediaItem] = []
             var videosToAdd: [MemoryMediaItem] = []
             do {
@@ -220,12 +221,14 @@ private nonisolated enum FileStorage {
                         duration: file.isVideo ? file.duration : nil,
                         byteSize: byteSize
                     )
+                    order.append(item.id)
                     if file.isVideo {
                         videosToAdd.append(item)
                     } else {
                         photosToAdd.append(item)
                     }
                 }
+                current[index].mediaOrder = order
                 current[index].photos.append(contentsOf: photosToAdd)
                 current[index].videos.append(contentsOf: videosToAdd)
                 try writeManifest(current, rootURL: rootURL)
@@ -254,6 +257,7 @@ private nonisolated enum FileStorage {
                 .filter { ids.contains($0.id) }
                 .map(\.relativePath)
 
+            current[index].mediaOrder?.removeAll { ids.contains($0) }
             current[index].photos.removeAll { ids.contains($0.id) }
             current[index].videos.removeAll { ids.contains($0.id) }
             try writeManifest(current, rootURL: rootURL)

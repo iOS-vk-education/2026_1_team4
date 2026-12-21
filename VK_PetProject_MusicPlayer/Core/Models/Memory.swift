@@ -21,8 +21,16 @@ nonisolated struct MemoryMediaItem: Identifiable, Codable, Hashable, Sendable {
     /// Относительный путь к файлу в структуре хранилища PulseMemories.
     var relativePath: String
     /// Длительность видео в секундах; для фотографии — nil.
-    /// Используется будущей временной шкалой видео.
     var duration: TimeInterval?
+    var trimStart: TimeInterval?
+    var trimEnd: TimeInterval?
+
+    func playbackRange(duration: TimeInterval) -> Range<TimeInterval>? {
+        let start = trimStart ?? 0
+        let end = min(trimEnd ?? duration, duration)
+        guard duration.isFinite, start.isFinite, end.isFinite, start >= 0, end > start else { return nil }
+        return start..<end
+    }
     /// Размер файла в байтах; nil, если не удалось получить при импорте.
     var byteSize: Int64?
 
@@ -90,6 +98,23 @@ nonisolated struct Memory: Identifiable, Codable, Hashable, Sendable {
     var photos: [MemoryMediaItem]
     /// Видеозаписи воспоминания.
     var videos: [MemoryMediaItem]
+    /// Старые манифесты содержат только отдельные массивы фото и видео.
+    var mediaOrder: [UUID]?
+
+    var timeline: [MemoryMediaItem] {
+        let all = photos + videos
+        guard let mediaOrder else { return all }
+        var items = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ordered = mediaOrder.compactMap { items.removeValue(forKey: $0) }
+        return ordered + all.filter { items[$0.id] != nil }
+    }
+
+    mutating func setTimeline(_ items: [MemoryMediaItem]) {
+        let clips = Set(videos.map(\.id))
+        mediaOrder = items.map(\.id)
+        photos = items.filter { !clips.contains($0.id) }
+        videos = items.filter { clips.contains($0.id) }
+    }
     /// Выбранная музыка: локальная композиция или метаданные iTunes.
     var music: MemoryMusic?
     /// Тип результата: фотооткрытка или видео.

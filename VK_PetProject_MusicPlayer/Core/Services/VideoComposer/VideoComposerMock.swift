@@ -22,6 +22,13 @@ final class VideoComposerMock: VideoComposer {
     /// Ошибка, которую вернёт `composeVideo` (по умолчанию nil).
     var error: VideoComposerError?
 
+    private(set) var scenes: [VideoScene] = []
+
+    func composeTimeline(_ scenes: [VideoScene], music: URL?, output: URL) async throws {
+        self.scenes = scenes
+        try await composeVideo(sceneImages: scenes.map(\.background), musicFileURL: music, outputURL: output, secondsPerScene: 3)
+    }
+
     func composeVideo(
         sceneImages: [UIImage],
         musicFileURL: URL?,

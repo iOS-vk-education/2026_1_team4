@@ -7,10 +7,8 @@
 
 import SwiftUI
 private enum Constants {
-    static let previewMaxHeight: CGFloat = 420
-    static let thumbnailSize: CGFloat = 64
+    static let previewMaxHeight: CGFloat = 280
     static let cornerRadius: CGFloat = 12
-    static let thumbnailCornerRadius: CGFloat = 10
     static let swatchSize: CGFloat = 30
     static let swatchGridColumns = 7
     static let swatchSpacing: CGFloat = 8
@@ -20,18 +18,12 @@ private enum Constants {
 /// формата, текста, типографики и экспорт PNG.
 struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
     @ObservedObject var viewModel: ViewModel
-    @State private var presets = PresetListModel()
+    @Bindable var presets: PresetListModel
 
     var body: some View {
-        List {
+        Group {
             Section("Предпросмотр") {
                 PostcardCanvasPreview(viewModel: viewModel)
-                    .listRowInsets(EdgeInsets())
-                    .padding(.vertical, 8)
-            }
-
-            Section("Фотография") {
-                PhotoPickerSection(viewModel: viewModel)
             }
 
             EditorPresetsSection(editor: viewModel, model: presets)
@@ -76,14 +68,6 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 )
                 .lineLimit(3...6)
 
-                if let musicLine = viewModel.musicLine {
-                    Label {
-                        Text("Композиция: \(musicLine)")
-                    } icon: {
-                        Image(systemName: "music.note")
-                    }
-                    .font(.footnote)
-                }
             }
 
             Section("Оформление текста") {
@@ -130,78 +114,8 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 .pickerStyle(.segmented)
             }
 
-            Section("Экспорт") {
-                Button {
-                    Task {
-                        await viewModel.exportPostcard()
-                    }
-                } label: {
-                    Label("Экспортировать PNG", systemImage: "square.and.arrow.up")
-                }
-                .disabled(viewModel.isExporting)
-
-                if viewModel.isExporting {
-                    Label("Готовим PNG...", systemImage: "hourglass")
-                        .foregroundStyle(.secondary)
-                }
-
-                if let exportedPath = viewModel.exportedFileRelativePath {
-                    Label {
-                        Text("Открытка экспортирована: \(exportedPath)")
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                }
-
-                Button {
-                    Task {
-                        await viewModel.generateVideo()
-                    }
-                } label: {
-                    Label("Сгенерировать видео", systemImage: "film")
-                }
-                .disabled(viewModel.isGeneratingVideo)
-
-                if viewModel.isGeneratingVideo {
-                    Label("Собираем видео...", systemImage: "hourglass")
-                        .foregroundStyle(.secondary)
-                }
-
-                if let videoURL = viewModel.generatedVideoFileURL {
-                    Label {
-                        Text("Видео-открытка готова")
-                    } icon: {
-                        Image(systemName: "checkmark.circle.fill")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                    ShareLink("Поделиться видео", item: videoURL)
-                }
-            }
-        }
-        .disabled(viewModel.isExporting || viewModel.isGeneratingVideo || presets.busy)
-        .navigationBarBackButtonHidden(viewModel.isExporting || viewModel.isGeneratingVideo)
-        .navigationTitle("Открытка")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            await viewModel.load()
-            await presets.refresh()
-        }
-        .alert("Ошибка", isPresented: errorAlertPresented, presenting: viewModel.errorMessage) { _ in
-            Button("OK", role: .cancel) {
-                viewModel.dismissError()
-            }
-        } message: { message in
-            Text(message)
         }
     }
-
-    // MARK: - Данные
-
-    // MARK: - Биндинги
 
     private var aspectRatioBinding: Binding<PostcardAspectRatio> {
         Binding(
@@ -258,21 +172,6 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
         )
     }
 
-    private var errorAlertPresented: Binding<Bool> {
-        Binding(
-            get: { viewModel.errorMessage != nil },
-            set: { presented in
-                if !presented {
-                    // Сеттер биндинга вызывается во время обновления view:
-                    // публикация @Published откладывается на следующий цикл.
-                    Task { @MainActor in
-                        viewModel.dismissError()
-                    }
-                }
-            }
-        )
-    }
-
     // MARK: - Элементы
 
     private func templateChip(_ template: PostcardTemplate) -> some View {
@@ -299,85 +198,6 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
             }
         }
         .buttonStyle(.plain)
-    }
-
-    private struct PhotoPickerSection<Model: PostcardEditorViewModelProtocol>: View {
-        @ObservedObject var viewModel: Model
-
-        var body: some View {
-            let photos = viewModel.memory?.photos ?? []
-
-            if photos.isEmpty {
-                Text("Воспоминание пока без фотографий")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(photos) { item in
-                            photoButton(item)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-        }
-
-        private func photoButton(_ item: MemoryMediaItem) -> some View {
-            let isSelected = viewModel.photoItem?.id == item.id
-
-            return Button {
-                Task {
-                    await viewModel.selectPhoto(item)
-                }
-            } label: {
-                MemoryPhotoThumbnail(fileURL: viewModel.photoFileURL(item))
-                    .frame(width: Constants.thumbnailSize, height: Constants.thumbnailSize)
-                    .clipShape(RoundedRectangle(cornerRadius: Constants.thumbnailCornerRadius))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Constants.thumbnailCornerRadius)
-                            .stroke(
-                                isSelected ? Color.accentColor : Color.clear,
-                                lineWidth: 2
-                            )
-                    )
-                    .overlay(alignment: .topTrailing) {
-                        if isSelected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.title3)
-                                .foregroundStyle(.white, Color.accentColor)
-                                .offset(x: 6, y: -6)
-                        }
-                    }
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private struct MemoryPhotoThumbnail: View {
-        let fileURL: URL
-        @State private var image: UIImage?
-
-        var body: some View {
-            Group {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: Constants.thumbnailCornerRadius)
-                            .fill(Color.secondary.opacity(0.15))
-
-                        Image(systemName: "photo")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .task(id: fileURL) {
-                image = MemoryMediaThumbnail.ThumbnailLoader.photoThumbnail(at: fileURL)
-            }
-        }
     }
 
     private struct ColorSwatch: View {
@@ -426,6 +246,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                         width: canvasSize.width * scale,
                         height: canvasSize.height * scale
                     )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity)
             .frame(height: Constants.previewMaxHeight)

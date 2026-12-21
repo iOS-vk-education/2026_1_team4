@@ -37,6 +37,17 @@ struct PostcardCanvas: View {
         )
     }
 
+    static func clipFrame(for state: PostcardRenderState) -> CGRect {
+        let template = state.template
+        let size = canvasSize(aspectRatio: state.aspectRatio)
+        let textHeight = Constants.textZoneHeight + Constants.sectionSpacing
+        let edge = template.photoPadding + template.photoFramePadding
+        let height = size.height - textHeight - 2 * template.photoPadding
+            - template.photoFramePadding - template.photoFrameBottomPadding
+        return CGRect(x: edge, y: edge + (state.placement == .top ? textHeight : 0),
+                      width: size.width - 2 * edge, height: height)
+    }
+
     var body: some View {
         let size = Self.canvasSize(aspectRatio: state.aspectRatio)
         ZStack {

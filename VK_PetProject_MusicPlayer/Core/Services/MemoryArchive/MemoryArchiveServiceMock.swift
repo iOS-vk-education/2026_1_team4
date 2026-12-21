@@ -77,6 +77,7 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
             throw ServiceError.unknown
         }
         lastAddedFiles = files
+        var order = memories[index].timeline.map(\.id)
         var photos = memories[index].photos
         var videos = memories[index].videos
         for (offset, file) in files.enumerated() {
@@ -84,12 +85,14 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
                 relativePath: "Media/\(memoryID.uuidString)/mock-\(offset).jpg",
                 duration: file.isVideo ? file.duration : nil
             )
+            order.append(item.id)
             if file.isVideo {
                 videos.append(item)
             } else {
                 photos.append(item)
             }
         }
+        memories[index].mediaOrder = order
         memories[index].photos = photos
         memories[index].videos = videos
         return memories[index]
@@ -102,6 +105,7 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
             throw ServiceError.unknown
         }
         let ids = Set(mediaIDs)
+        memories[index].mediaOrder?.removeAll { ids.contains($0) }
         memories[index].photos.removeAll { ids.contains($0.id) }
         memories[index].videos.removeAll { ids.contains($0.id) }
         return memories[index]

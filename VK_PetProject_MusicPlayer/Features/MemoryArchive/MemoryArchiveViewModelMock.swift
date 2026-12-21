@@ -27,11 +27,21 @@ final class MemoryArchiveViewModelMock: MemoryArchiveViewModelProtocol {
         loadCallCount += 1
     }
 
-    func createMemory(title: String, kind: MemoryKind) async {
+    func createMemory(kind: MemoryKind) async -> Memory.ID? {
         createCallCount += 1
+        let draft = Memory.draft(kind: kind)
+        if case .content(let memories) = state {
+            state = .content([draft] + memories)
+        } else {
+            state = .content([draft])
+        }
+        return draft.id
     }
 
     func deleteMemory(id: Memory.ID) async {
         deleteCallCount += 1
+        guard case .content(let memories) = state else { return }
+        let remaining = memories.filter { $0.id != id }
+        state = remaining.isEmpty ? .empty : .content(remaining)
     }
 }

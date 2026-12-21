@@ -58,6 +58,18 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         self.searchDebounceDuration = searchDebounceDuration
     }
 
+    func rename(to title: String) async {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var memory, !trimmed.isEmpty, trimmed != memory.title else { return }
+        memory.title = trimmed
+        do {
+            try await archiveService.save(memory)
+            self.memory = memory
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func load() async {
         do {
             memory = try await archiveService.memory(id: memoryID)

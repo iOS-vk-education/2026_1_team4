@@ -16,14 +16,14 @@ struct MemoryMediaThumbnail: View {
         static let maxPixelSize: CGFloat = 160
 
         /// Фото: ImageIO отдаёт уже уменьшенный копию без декодирования оригинала.
-        static func photoThumbnail(at url: URL) -> UIImage? {
+        static func photoThumbnail(at url: URL, pixelSize: CGFloat = maxPixelSize) -> UIImage? {
             let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
             guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+                kCGImageSourceThumbnailMaxPixelSize: pixelSize
             ]
             guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
             return UIImage(cgImage: cgImage)
@@ -50,6 +50,8 @@ struct MemoryMediaThumbnail: View {
 
     let fileURL: URL
     let isVideo: Bool
+    var size: CGFloat = Constants.frameSize
+    @Environment(\.displayScale) private var displayScale
 
     @State private var thumbnail: UIImage?
 
@@ -64,13 +66,13 @@ struct MemoryMediaThumbnail: View {
                     .foregroundStyle(AppColors.textSecondary)
             }
         }
-        .frame(width: Constants.frameSize, height: Constants.frameSize)
+        .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: Constants.cornerRadius))
         .task(id: fileURL) {
             if isVideo {
                 thumbnail = await ThumbnailLoader.videoFirstFrame(at: fileURL)
             } else {
-                thumbnail = ThumbnailLoader.photoThumbnail(at: fileURL)
+                thumbnail = ThumbnailLoader.photoThumbnail(at: fileURL, pixelSize: min(1024, size * displayScale))
             }
         }
     }

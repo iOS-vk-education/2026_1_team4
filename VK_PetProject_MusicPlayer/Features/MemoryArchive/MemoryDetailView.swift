@@ -16,7 +16,6 @@ struct MemoryDetailView: View {
         nonisolated static let addMediaIcon = "plus"
         static let editTitle = "Изменить"
         static let editIcon = "pencil"
-        static let importErrorTitle = "Ошибка импорта"
         static let okTitle = "OK"
         static let cancelTitle = "Отмена"
         static let noMediaTitle = "Медиа пока нет"
@@ -32,13 +31,14 @@ struct MemoryDetailView: View {
         static let maxSelectionCount = 30
         static let rowSpacing: CGFloat = 12
         static let thumbnailFrameSize: CGFloat = 56
-        static let postcardTitle = "Открытка"
         static let postcardIcon = "photo.artframe"
     }
 
     @StateObject private var viewModel: MemoryDetailViewModel
     @State private var pickerSelection: [PhotosPickerItem] = []
     @State private var isMusicPickerPresented = false
+    @State private var isRenaming = false
+    @State private var draftTitle = ""
     @State private var isPostcardPresented = false
 
     private let archiveService: MemoryArchiveServiceProtocol
@@ -96,7 +96,15 @@ struct MemoryDetailView: View {
                     )
                 }
             }
-            .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
+            .alert("Переименовать воспоминание", isPresented: $isRenaming) {
+                TextField("Название", text: $draftTitle)
+                Button("Сохранить") {
+                    Task { await viewModel.rename(to: draftTitle) }
+                }
+                .disabled(draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Отмена", role: .cancel) {}
+            }
+            .alert("Не удалось выполнить действие", isPresented: isImportErrorPresented) {
                 Button(Constants.okTitle, role: .cancel) {}
             } message: {
                 Text(viewModel.errorMessage ?? "")
@@ -295,15 +303,26 @@ struct MemoryDetailView: View {
                     .accessibilityLabel(Constants.editTitle)
             }
         }
-        // Редактор открыток доступен только воспоминаниям-открыткам.
-        if viewModel.memory?.kind == .postcard {
+        if let memory = viewModel.memory {
+            ToolbarItem(placement: .principal) {
+                Button {
+                    draftTitle = memory.title
+                    isRenaming = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(memory.title).lineLimit(1)
+                        Image(systemName: "pencil")
+                    }
+                }
+                .accessibilityHint("Переименовать воспоминание")
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     isPostcardPresented = true
                 } label: {
                     Image(systemName: Constants.postcardIcon)
                 }
-                .accessibilityLabel(Constants.postcardTitle)
+                .accessibilityLabel("Открыть редактор")
             }
         }
     }

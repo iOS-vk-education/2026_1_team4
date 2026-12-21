@@ -7,28 +7,6 @@
 
 import SwiftUI
 
-// На уровне файла, а не внутри дженерика: static stored properties
-// в generic-типах запрещены (образец — TrackListView.swift:13).
-private enum Constants {
-    static let title = "Воспоминания"
-    static let addTitle = "Новое воспоминание"
-    static let addIcon = "plus"
-    static let postcardTitle = "Фотооткрытка"
-    static let videoTitle = "Видео"
-    static let cancelTitle = "Отмена"
-    static let deleteTitle = "Удалить"
-    static let deleteIcon = "trash"
-    static let deleteTint = Color.red
-    static let retryTitle = "Повторить"
-    static let emptyTitle = "Пока пусто"
-    static let emptySubtitle = "Создайте первое воспоминание"
-    static let emptyIcon = "photo.stack"
-    static let errorIcon = "exclamationmark.triangle"
-    static let loadingText = "Загружаем воспоминания…"
-    static let spacing: CGFloat = 12
-    static let kindRowSpacing: CGFloat = 4
-}
-
 struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
     @StateObject private var viewModel: VM
     private let archiveService: MemoryArchiveServiceProtocol
@@ -36,8 +14,9 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
     private let trackLibrary: any TrackLibraryServiceProtocol
     private let network: any NetworkServiceProtocol
     private let audioDownloader: any MusicPreviewDownloading
-    @State private var isCreateAlertPresented = false
-    @State private var newMemoryTitle = ""
+    @State private var path: [Memory.ID] = []
+    @State private var isCreating = false
+    @State private var pendingDeletion: Memory?
 
     init(
         viewModel: VM,
@@ -56,18 +35,17 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
-                .navigationTitle(Constants.title)
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationTitle("Воспоминания")
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            isCreateAlertPresented = true
+                        Menu {
+                            creationOptions
                         } label: {
-                            Image(systemName: Constants.addIcon)
+                            Label("Создать", systemImage: "plus")
                         }
-                        .accessibilityLabel(Constants.addTitle)
+                        .disabled(isCreating || viewModel.state == .loading)
                     }
                 }
                 .background(AppColors.background.ignoresSafeArea())
@@ -84,24 +62,46 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                 }
         }
         .tint(AppColors.accent)
-        .alert(Constants.addTitle, isPresented: $isCreateAlertPresented) {
-            TextField("Название", text: $newMemoryTitle)
-            Button(Constants.postcardTitle) {
-                createMemory(kind: .postcard)
+        .alert("Удалить воспоминание?", isPresented: Binding(
+            get: { pendingDeletion != nil },
+            set: { if !$0 { pendingDeletion = nil } }
+        ), presenting: pendingDeletion) { memory in
+            Button("Удалить", role: .destructive) {
+                Task { await viewModel.deleteMemory(id: memory.id) }
             }
-            Button(Constants.videoTitle) {
-                createMemory(kind: .video)
-            }
-            Button(Constants.cancelTitle, role: .cancel) {
-                newMemoryTitle = ""
-            }
+            Button("Отмена", role: .cancel) {}
+        } message: { memory in
+            Text("«\(memory.title)» и связанные файлы будут удалены.")
         }
     }
 
+    @ViewBuilder
+    private var creationOptions: some View {
+        Button("Фотооткрытка", systemImage: "photo") { createMemory(kind: .postcard) }
+        Button("Видео", systemImage: "video") { createMemory(kind: .video) }
+    }
+
+    private var createButton: some View {
+        Menu {
+            creationOptions
+        } label: {
+            Label("Создать", systemImage: "plus")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .disabled(isCreating)
+        .padding()
+    }
+
     private func createMemory(kind: MemoryKind) {
+        guard !isCreating else { return }
+        isCreating = true
         Task {
-            await viewModel.createMemory(title: newMemoryTitle, kind: kind)
-            newMemoryTitle = ""
+            defer { isCreating = false }
+            if let id = await viewModel.createMemory(kind: kind) {
+                path.append(id)
+            }
         }
     }
 
@@ -111,23 +111,27 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
     private var content: some View {
         switch viewModel.state {
         case .loading:
-            VStack(spacing: Constants.spacing) {
+            VStack(spacing: 12) {
                 ProgressView()
-                Text(Constants.loadingText)
+                Text("Загружаем воспоминания…")
                     .font(AppFonts.caption)
                     .foregroundStyle(AppColors.textSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .empty:
-            EmptyStateView(
-                icon: Constants.emptyIcon,
-                title: Constants.emptyTitle,
-                subtitle: Constants.emptySubtitle
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack {
+                EmptyStateView(
+                    icon: "photo.stack",
+                    title: String(localized: "Создайте первое воспоминание"),
+                    subtitle: String(localized: "Выберите фотооткрытку или видео, добавьте фото и музыку.")
+                )
+                .multilineTextAlignment(.center)
+                .padding()
+                createButton
+            }
         case .error(let message):
-            VStack(spacing: Constants.spacing) {
-                Image(systemName: Constants.errorIcon)
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 44, height: 44)
@@ -136,70 +140,40 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                     .font(AppFonts.body)
                     .foregroundStyle(AppColors.textPrimary)
                     .multilineTextAlignment(.center)
-                Button(Constants.retryTitle) {
+                Button("Повторить") {
                     Task { await viewModel.loadMemories() }
                 }
                 .buttonStyle(.borderedProminent)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .content(let memories):
-            memoriesList(memories)
-        }
-    }
-
-    private func memoriesList(_ memories: [Memory]) -> some View {
-        List(memories) { memory in
-            NavigationLink(value: memory.id) {
-                MemoryRowView(memory: memory)
-            }
-            .listRowBackground(AppColors.surface)
-            .listRowSeparatorTint(AppColors.separator)
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button {
-                    Task { await viewModel.deleteMemory(id: memory.id) }
-                } label: {
-                    Label(Constants.deleteTitle, systemImage: Constants.deleteIcon)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    ForEach(memories) { memory in
+                        NavigationLink(value: memory.id) {
+                            MemoryCardView(memory: memory, rootURL: archiveService.rootURL)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Удалить", systemImage: "trash", role: .destructive) {
+                                pendingDeletion = memory
+                            }
+                        }
+                        .accessibilityAction(named: "Удалить") { pendingDeletion = memory }
+                    }
                 }
-                .tint(Constants.deleteTint)
+                .padding()
+            }
+            .safeAreaInset(edge: .bottom) {
+                createButton.background(.regularMaterial)
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-    }
-}
-
-/// Строка воспоминания в списке архива.
-private struct MemoryRowView: View {
-    private enum Constants {
-        static let spacing: CGFloat = 4
-        static let postcardIcon = "photo"
-        static let videoIcon = "video"
-        static let postcardTitle = "Фотооткрытка"
-        static let videoTitle = "Видео"
-    }
-
-    let memory: Memory
-
-    var body: some View {
-        HStack(spacing: Constants.spacing) {
-            Image(systemName: memory.kind == .postcard ? Constants.postcardIcon : Constants.videoIcon)
-                .foregroundStyle(AppColors.textSecondary)
-            VStack(alignment: .leading, spacing: Constants.spacing) {
-                Text(memory.title)
-                    .font(AppFonts.bodyEmphasized)
-                    .foregroundStyle(AppColors.textPrimary)
-                Text(memory.kind == .postcard ? Constants.postcardTitle : Constants.videoTitle)
-                    .font(AppFonts.caption)
-                    .foregroundStyle(AppColors.textSecondary)
-            }
-        }
-        .padding(.vertical, 4)
     }
 }
 
 // MARK: - Превью
 
-#Preview("Список") {
+#Preview("Карточки") {
     MemoryArchiveView(
         viewModel: MemoryArchiveViewModelMock(),
         archiveService: MemoryArchiveServiceMock(),

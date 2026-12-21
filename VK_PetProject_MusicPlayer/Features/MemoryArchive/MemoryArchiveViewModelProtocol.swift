@@ -13,7 +13,7 @@ protocol MemoryArchiveViewModelProtocol: ObservableObject, AnyObject {
     var state: MemoryArchiveListViewState { get }
 
     func loadMemories() async
-    /// Создаёт воспоминание с непустым названием и перезагружает список.
-    func createMemory(title: String, kind: MemoryKind) async
+    /// Возвращает идентификатор сохранённого черновика для перехода в редактор.
+    func createMemory(kind: MemoryKind) async -> Memory.ID?
     func deleteMemory(id: Memory.ID) async
 }

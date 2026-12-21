@@ -23,8 +23,6 @@ struct PulseApp: App {
             .appendingPathComponent("PulseMemories", isDirectory: true)
     )
 
-    private let playerService = PlayerServiceMock()
-
     private let mediaLoader = PhotosMediaLoader()
 
     private let itunesNetwork = NetworkService()
@@ -35,7 +33,6 @@ struct PulseApp: App {
         WindowGroup {
             MainTabView(
                 libraryService: libraryService,
-                playerService: playerService,
                 memoryArchiveService: memoryArchiveService,
                 mediaLoader: mediaLoader,
                 itunesNetwork: itunesNetwork,

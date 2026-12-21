@@ -41,13 +41,13 @@ private enum Constants {
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
-    private let onPlayTrack: (Track) -> Void
+    private let onPreviewTrack: (Track) -> Void
     @State private var isDeleteAlertPresented = false
     @State private var isImporterPresented = false
 
-    init(viewModel: VM, onPlayTrack: @escaping (Track) -> Void) {
+    init(viewModel: VM, onPreviewTrack: @escaping (Track) -> Void) {
         _viewModel = StateObject(wrappedValue: viewModel)
-        self.onPlayTrack = onPlayTrack
+        self.onPreviewTrack = onPreviewTrack
     }
 
     var body: some View {
@@ -241,7 +241,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             return
         }
         viewModel.didSelectTrack(track)
-        onPlayTrack(track)
+        onPreviewTrack(track)
     }
 
     private func requestDeletion(of track: Track, afterSwipe: Bool) {
@@ -267,13 +267,13 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 // MARK: - Превью
 
 #Preview("Список") {
-    TrackListView(viewModel: TrackListViewModelMock(), onPlayTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(), onPreviewTrack: { _ in })
 }
 
 #Preview("Загрузка") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .loading), onPlayTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(state: .loading), onPreviewTrack: { _ in })
 }
 
 #Preview("Пусто") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .empty), onPlayTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(state: .empty), onPreviewTrack: { _ in })
 }

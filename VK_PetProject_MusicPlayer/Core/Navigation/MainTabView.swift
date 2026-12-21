@@ -52,8 +52,13 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol>: View {
     private func tabView(for tab: AppTab) -> some View {
         switch tab {
         case .library:
-            TrackListView(viewModel: trackListViewModel, onPreviewTrack: preview)
-                .onDisappear { previewPlayer.stop() }
+            LibraryView(
+                viewModel: trackListViewModel,
+                network: itunesNetwork,
+                downloader: audioDownloader,
+                onPreviewTrack: preview
+            )
+            .onDisappear { previewPlayer.stop() }
         case .memories:
             MemoryArchiveView(
                 viewModel: memoryArchiveViewModel,

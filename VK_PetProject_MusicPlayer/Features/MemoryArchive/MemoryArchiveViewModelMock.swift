@@ -10,6 +10,7 @@ import Combine
 
 @MainActor
 final class MemoryArchiveViewModelMock: MemoryArchiveViewModelProtocol {
+    @Published var filter: Memory.GenerationState?
     @Published private(set) var state: MemoryArchiveListViewState
 
     private(set) var loadCallCount = 0

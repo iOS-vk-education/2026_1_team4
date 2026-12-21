@@ -10,6 +10,7 @@ import Combine
 
 @MainActor
 final class MemoryArchiveViewModel: MemoryArchiveViewModelProtocol {
+    @Published var filter: Memory.GenerationState?
     @Published private(set) var state: MemoryArchiveListViewState = .loading
 
     private let archiveService: MemoryArchiveServiceProtocol

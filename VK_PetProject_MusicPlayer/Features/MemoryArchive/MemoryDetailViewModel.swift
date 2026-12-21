@@ -283,14 +283,8 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         itunesSearchTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                try await Task.sleep(for: self.searchDebounceDuration)
-            } catch {
-                return // запрос устарел, пока ждали debounce
-            }
-            do {
-                let found = try await self.network.searchSongs(SearchQuery(term: trimmed))
-                guard !Task.isCancelled else { return }
-                self.itunesResults = Self.deduplicatingTracks(found)
+                let search = ITunesSongSearch(network: network, delay: searchDebounceDuration)
+                self.itunesResults = try await search.results(for: trimmed)
                 self.isSearchingITunes = false
             } catch is CancellationError {
                 // поиск вытеснен более свежим запросом
@@ -301,12 +295,6 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
                 self.errorMessage = error.localizedDescription
             }
         }
-    }
-
-    /// iTunes отдаёт дубликаты по trackId; оставляем первое вхождение.
-    private static func deduplicatingTracks(_ tracks: [RemoteTrack]) -> [RemoteTrack] {
-        var seenIDs = Set<Int>()
-        return tracks.filter { seenIDs.insert($0.id).inserted }
     }
 
     // MARK: - Прослушивание

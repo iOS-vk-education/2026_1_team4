@@ -89,7 +89,7 @@ struct PostcardTemplate: Identifiable, Hashable {
     let id: String
     let displayName: String
     let backgroundColor: Color
-    let texture: PostcardTexture
+    var texture: PostcardTexture
     /// Отступ карточки фотографии от краёв холста.
     let photoPadding: CGFloat
     /// Радиус скругления фотографии.
@@ -178,4 +178,20 @@ extension PostcardTemplate {
     static var polaroid: PostcardTemplate { PostcardTemplates.polaroid }
     static var minimal: PostcardTemplate { PostcardTemplates.minimal }
     static var retro: PostcardTemplate { PostcardTemplates.retro }
+}
+
+nonisolated enum PostcardInk: String, Codable, CaseIterable, Sendable {
+    case dark, light, red, orange, yellow, green, blue
+
+    var color: Color {
+        switch self {
+        case .dark: Color(white: 0.15)
+        case .light: Color(white: 0.95)
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .blue: .blue
+        }
+    }
 }

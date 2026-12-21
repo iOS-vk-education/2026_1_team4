@@ -39,6 +39,8 @@ protocol PostcardEditorViewModelProtocol: ObservableObject, AnyObject {
     var canvasSize: CGSize { get }
     var renderState: PostcardRenderState { get }
 
+    func makePreset(name: String) async throws -> PostcardPreset
+    func applyPreset(_ preset: PostcardPreset) async throws -> String?
     func load() async
     func titleChanged(_ text: String)
     func captionChanged(_ text: String)

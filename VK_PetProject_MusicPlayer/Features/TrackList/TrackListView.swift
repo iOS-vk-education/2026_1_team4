@@ -8,13 +8,10 @@
 import SwiftUI
 import Combine
 import Foundation
-import UniformTypeIdentifiers
 
 private enum Constants {
     static let title = "Библиотека"
     static let selectionTitleFormat = "Выбрано: %d"
-    static let addTitle = "Добавить MP3"
-    static let addIcon = "plus"
     static let selectTitle = "Выбрать"
     static let doneTitle = "Готово"
     static let deleteTitle = "Удалить"
@@ -40,73 +37,37 @@ private enum Constants {
 }
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
-    @StateObject private var viewModel: VM
-    @State private var favoritesOnly = false
-    private let onPreviewTrack: (Track) -> Void
+    @ObservedObject var viewModel: VM
+    let onPreviewTrack: (Track) -> Void
+    var favoritesOnly = false
     @State private var isDeleteAlertPresented = false
-    @State private var isImporterPresented = false
-
-    init(viewModel: VM, onPreviewTrack: @escaping (Track) -> Void) {
-        _viewModel = StateObject(wrappedValue: viewModel)
-        self.onPreviewTrack = onPreviewTrack
-    }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Раздел библиотеки", selection: $favoritesOnly) {
-                    Text("Треки").tag(false)
-                    Text("Избранное").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding()
-                .disabled(viewModel.isSelectionMode)
-
-                content
-            }
+        content
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .background(AppColors.background.ignoresSafeArea())
-            .task { await viewModel.loadTracks() }
-        }
-        .tint(AppColors.accent)
-        .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
-            Button(Constants.deleteTitle, role: .destructive) {
-                confirmDeletion()
+            .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
+                Button(Constants.deleteTitle, role: .destructive) {
+                    confirmDeletion()
+                }
+                Button(Constants.cancelTitle, role: .cancel) {
+                    viewModel.clearSelectedTracks()
+                }
+            } message: {
+                Text(Constants.deleteConfirmationMessage)
             }
-            Button(Constants.cancelTitle, role: .cancel) {
-                viewModel.clearSelectedTracks()
+            .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
+                Button(Constants.okTitle, role: .cancel) {}
+            } message: {
+                Text(viewModel.importErrorMessage ?? "")
             }
-        } message: {
-            Text(Constants.deleteConfirmationMessage)
-        }
-        .fileImporter(
-            isPresented: $isImporterPresented,
-            allowedContentTypes: [.mp3],
-            allowsMultipleSelection: false
-        ) { result in
-            Task { await viewModel.handleImportSelection(result) }
-        }
-        .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
-            Button(Constants.okTitle, role: .cancel) {}
-        } message: {
-            Text(viewModel.importErrorMessage ?? "")
-        }
     }
 
     private var navigationTitle: String {
         guard viewModel.isSelectionMode else { return Constants.title }
         return String(format: Constants.selectionTitleFormat, viewModel.selectedTrackIDs.count)
-    }
-
-    private var selectedTrackBinding: Binding<Track?> {
-        Binding(
-            get: { viewModel.selectedTrack },
-            set: { newValue in
-                if newValue == nil { viewModel.clearSelection() }
-            }
-        )
     }
 
     private var isImportErrorPresented: Binding<Bool> {
@@ -122,16 +83,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if showsAddButton {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isImporterPresented = true
-                } label: {
-                    Image(systemName: Constants.addIcon)
-                }
-                .accessibilityLabel(Constants.addTitle)
-            }
-        }
         if isContentState && (!favoritesOnly || !viewModel.state.favorites.isEmpty || viewModel.isSelectionMode) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(viewModel.isSelectionMode ? Constants.doneTitle : Constants.selectTitle) {
@@ -156,14 +107,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     private var isContentState: Bool {
         if case .content = viewModel.state { return true }
         return false
-    }
-
-    private var showsAddButton: Bool {
-        guard !viewModel.isSelectionMode else { return false }
-        switch viewModel.state {
-        case .content, .empty: return true
-        case .loading, .error: return false
-        }
     }
 
     // MARK: - Состояния

@@ -29,7 +29,7 @@ struct TrackRowView: View {
     var body: some View {
         HStack(spacing: Constants.spacing) {
             Button(action: onTap) {
-                details.contentShape(Rectangle())
+                TrackRowDetails(track: track).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -51,7 +51,12 @@ struct TrackRowView: View {
         }
     }
 
-    private var details: some View {
+}
+
+struct TrackRowDetails: View {
+    let track: Track
+
+    var body: some View {
         HStack(spacing: Constants.spacing) {
             artwork
 

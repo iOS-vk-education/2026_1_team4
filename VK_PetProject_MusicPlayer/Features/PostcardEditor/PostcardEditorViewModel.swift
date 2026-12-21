@@ -102,19 +102,75 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             }
             self.memory = memory
             template = PostcardTemplates.template(id: memory.templateID)
-            fontChoice = template.defaultFont
-            textColor = template.defaultTextColor
-            placement = template.defaultPlacement
+            let settings = memory.postcardSettings
+            if let texture = settings?.texture { template.texture = texture }
+            aspectRatio = settings?.aspectRatio ?? .square
+            fontChoice = settings?.font ?? template.defaultFont
+            textColor = settings?.color?.color ?? template.defaultTextColor
+            placement = settings?.placement ?? template.defaultPlacement
             title = memory.title
             caption = memory.details
             eventDate = memory.eventDate
-            if let item = memory.photos.first {
+            if let item = memory.photos.first(where: { $0.id == settings?.photoID }) ?? memory.photos.first {
                 await selectPhoto(item)
             }
             musicLine = await resolveMusicLine(memory.music)
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    // MARK: - Пресеты
+
+    func makePreset(name: String) async throws -> PostcardPreset {
+        var trackID: UUID?
+        switch memory?.music {
+        case .local(let id):
+            trackID = id
+        case .remote(_, let title, let artist, _, _, _):
+            let tracks = try await trackLibrary.fetch()
+            trackID = tracks.first { $0.title == title && $0.artist == artist }?.id
+        case nil:
+            break
+        }
+        return PostcardPreset(
+            name: name, templateID: template.id, aspectRatio: aspectRatio,
+            fontChoice: fontChoice, textPlacement: placement, texture: template.texture,
+            ink: PostcardInk.allCases.first { $0.color == textColor }, musicTrackID: trackID
+        )
+    }
+
+    func applyPreset(_ preset: PostcardPreset) async throws -> String? {
+        guard var updated = memory else { throw CocoaError(.fileReadNoSuchFile) }
+        var notice: String?
+        if let id = preset.musicTrackID {
+            localTracks = try await trackLibrary.fetch()
+            if localTracks.contains(where: { $0.id == id }),
+               let url = trackLibrary.fileURL(for: id), FileManager.default.isReadableFile(atPath: url.path) {
+                updated.music = .local(trackID: id)
+            } else {
+                updated.music = nil
+                notice = String(localized: "Оформление применено без музыки. Трек больше не доступен.")
+            }
+        } else {
+            updated.music = nil
+        }
+        var style = PostcardTemplates.template(id: preset.templateID)
+        style.texture = preset.texture
+        updated.templateID = style.id
+        updated.postcardSettings = PostcardSettings(
+            aspectRatio: preset.aspectRatio, font: preset.fontChoice, placement: preset.textPlacement,
+            color: preset.ink, photoID: photoItem?.id, texture: preset.texture
+        )
+        try await archiveService.save(updated)
+        memory = updated
+        template = style
+        aspectRatio = preset.aspectRatio
+        fontChoice = preset.fontChoice
+        placement = preset.textPlacement
+        textColor = preset.ink?.color ?? style.defaultTextColor
+        musicLine = await resolveMusicLine(updated.music)
+        return notice
     }
 
     // MARK: - Editing
@@ -179,40 +235,30 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     /// Рендерит открытку и сохраняет PNG в директорию воспоминания.
     /// Предыдущий экспорт удаляется только после успешной записи нового файла.
     func exportPostcard() async {
-        guard var memory else {
+        guard let memory else {
             errorMessage = "Воспоминание не загружено."
             return
         }
+        guard !isExporting, !isGeneratingVideo else { return }
+        errorMessage = nil
         isExporting = true
         defer { isExporting = false }
 
         do {
             let data = try rendering.render(state: renderState)
 
-            let stamp = Self.timestampFormatter.string(from: Date())
+            let stamp = UUID().uuidString
             let relativePath = "Export/\(memory.id.uuidString)/postcard-\(stamp).png"
             let destination = archiveService.rootURL.appendingPathComponent(relativePath)
             try FileManager.default.createDirectory(
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try data.write(to: destination)
-
-            let previousExport = memory.exportedFile
-            memory.templateID = template.id
-            memory.title = title
-            memory.details = caption
-            memory.eventDate = eventDate
-            memory.exportedFile = relativePath
-            try await archiveService.save(memory)
-
-            self.memory = memory
+            try data.write(to: destination, options: .atomic)
+            try await saveExport(memory, path: relativePath, photoID: photoItem?.id)
             exportedFileRelativePath = relativePath
-
-            if let previousExport, previousExport != relativePath {
-                let previousURL = archiveService.rootURL.appendingPathComponent(previousExport)
-                try? FileManager.default.removeItem(at: previousURL)
-            }
+            generatedVideoFileURL = nil
+            generatedVideoRelativePath = nil
         } catch let error as PostcardExportError {
             errorMessage = error.errorDescription
         } catch {
@@ -229,12 +275,18 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             errorMessage = "Воспоминание не загружено."
             return
         }
-        guard !isGeneratingVideo else { return }
+        guard !isGeneratingVideo, !isExporting else { return }
+        let selectedPhoto = photoItem
+        let selectedImage = photoImage
         errorMessage = nil
         generatedVideoRelativePath = nil
         generatedVideoFileURL = nil
         isGeneratingVideo = true
-        defer { isGeneratingVideo = false }
+        defer {
+            photoItem = selectedPhoto
+            photoImage = selectedImage
+            isGeneratingVideo = false
+        }
 
         do {
             let musicFileURL = await resolveMusicFileURL(memory.music)
@@ -252,13 +304,15 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 scenes.append(image)
             }
 
-            let stamp = Self.timestampFormatter.string(from: Date())
+            let stamp = UUID().uuidString
             let relativePath = "Export/\(memory.id.uuidString)/postcard-\(stamp).mp4"
             let outputURL = archiveService.rootURL.appendingPathComponent(relativePath)
             try FileManager.default.createDirectory(
                 at: outputURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
+            var completed = false
+            defer { if !completed { try? FileManager.default.removeItem(at: outputURL) } }
             try await videoComposer.composeVideo(
                 sceneImages: scenes,
                 musicFileURL: musicFileURL,
@@ -266,6 +320,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 secondsPerScene: 3
             )
 
+            try await saveExport(memory, path: relativePath, photoID: selectedPhoto?.id)
+            completed = true
+            exportedFileRelativePath = nil
             generatedVideoRelativePath = relativePath
             generatedVideoFileURL = outputURL
         } catch let error as VideoComposerError {
@@ -338,10 +395,31 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         return formatter
     }()
 
-    private static let timestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return formatter
-    }()
+    private func saveExport(_ original: Memory, path: String, photoID: UUID?) async throws {
+        var updated = original
+        updated.templateID = template.id
+        updated.title = title
+        updated.details = caption
+        updated.eventDate = eventDate
+        updated.exportedFile = path
+        updated.postcardSettings = PostcardSettings(
+            aspectRatio: aspectRatio,
+            font: fontChoice,
+            placement: placement,
+            color: PostcardInk.allCases.first { $0.color == textColor },
+            photoID: photoID,
+            texture: template.texture
+        )
+        do {
+            try await archiveService.save(updated)
+        } catch {
+            try? FileManager.default.removeItem(at: archiveService.rootURL.appendingPathComponent(path))
+            throw error
+        }
+        memory = updated
+        // Удаляем предыдущий результат только после успешной записи манифеста.
+        if let previous = original.shareURL(in: archiveService.rootURL) {
+            try? FileManager.default.removeItem(at: previous)
+        }
+    }
 }

@@ -61,6 +61,20 @@ final class PostcardEditorViewModelMock: PostcardEditorViewModelProtocol {
         )
     }
 
+    func makePreset(name: String) async throws -> PostcardPreset {
+        PostcardPreset(name: name, templateID: template.id, aspectRatio: aspectRatio,
+                       fontChoice: fontChoice, textPlacement: placement, texture: template.texture)
+    }
+
+    func applyPreset(_ preset: PostcardPreset) async throws -> String? {
+        selectTemplate(PostcardTemplates.template(id: preset.templateID))
+        template.texture = preset.texture
+        aspectRatio = preset.aspectRatio
+        fontChoice = preset.fontChoice
+        placement = preset.textPlacement
+        return nil
+    }
+
     func load() async {}
 
     func titleChanged(_ text: String) {

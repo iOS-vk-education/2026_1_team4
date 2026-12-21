@@ -98,6 +98,7 @@ nonisolated struct Memory: Identifiable, Codable, Hashable, Sendable {
     var templateID: String?
     /// Относительный путь к готовому экспортированному файлу, если он создан.
     var exportedFile: String?
+    var postcardSettings: PostcardSettings?
     /// Текстовые слои — задел под будущие надписи на открытке и таймлайн видео.
     var textLayers: [MemoryTextLayer]
 
@@ -127,5 +128,35 @@ nonisolated struct Memory: Identifiable, Codable, Hashable, Sendable {
         self.templateID = templateID
         self.exportedFile = exportedFile
         self.textLayers = textLayers
+    }
+}
+
+nonisolated struct PostcardSettings: Codable, Hashable, Sendable {
+    let aspectRatio: PostcardAspectRatio
+    let font: PostcardFontChoice
+    let placement: PostcardTextPlacement
+    let color: PostcardInk?
+    let photoID: UUID?
+    var texture: PostcardTexture?
+}
+
+extension Memory {
+    nonisolated enum GenerationState: Hashable, Sendable {
+        case draft, ready
+    }
+
+    nonisolated var generationState: GenerationState {
+        guard let exportedFile, !exportedFile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .draft
+        }
+        return .ready
+    }
+
+    nonisolated func shareURL(in root: URL) -> URL? {
+        guard generationState == .ready, let exportedFile else { return nil }
+        let url = root.appendingPathComponent(exportedFile).resolvingSymlinksInPath()
+        guard url.path.hasPrefix(root.resolvingSymlinksInPath().path + "/"),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        return url
     }
 }

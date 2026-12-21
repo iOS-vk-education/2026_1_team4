@@ -16,7 +16,13 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
     @Published private(set) var selectedTrackIDs: Set<Track.ID> = []
     @Published private(set) var importErrorMessage: String?
 
-    private let libraryService: Service
+    @Published var section: LibrarySection = .tracks
+    let libraryService: Service
+
+    func refreshAfterImport() async {
+        section = .tracks
+        await loadTracks()
+    }
 
     init(libraryService: Service) {
         self.libraryService = libraryService
@@ -46,7 +52,7 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
         guard !urls.isEmpty else { return }
         do {
             _ = try await libraryService.importTracks(from: urls)
-            await loadTracks()
+            await refreshAfterImport()
         } catch {
             importErrorMessage = error.localizedDescription
         }

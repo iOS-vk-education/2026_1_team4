@@ -176,7 +176,7 @@ private nonisolated enum FileStorage {
                 "\(mediaDirectoryName)/\(id.uuidString)",
                 "\(exportDirectoryName)/\(id.uuidString)"
             ]
-            if let exportedFile = removed.exportedFile {
+            if removed.shareURL(in: rootURL) != nil, let exportedFile = removed.exportedFile {
                 paths.append(exportedFile)
             }
             // Скачанная музыка воспоминания (iTunes) — тоже связанный файл.

@@ -20,8 +20,7 @@ private enum Constants {
 /// формата, текста, типографики и экспорт PNG.
 struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
     @ObservedObject var viewModel: ViewModel
-
-
+    @State private var presets = PresetListModel()
 
     var body: some View {
         List {
@@ -35,7 +34,9 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 PhotoPickerSection(viewModel: viewModel)
             }
 
-            Section("Шаблон") {
+            EditorPresetsSection(editor: viewModel, model: presets)
+
+            Section("Шаблоны") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
                         ForEach(PostcardTemplates.all) { template in
@@ -107,7 +108,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                         ),
                         spacing: Constants.swatchSpacing
                     ) {
-                        ForEach(colorSwatches, id: \.name) { swatch in
+                        ForEach(PostcardInk.allCases, id: \.rawValue) { swatch in
                             ColorSwatch(
                                 color: swatch.color,
                                 isSelected: viewModel.textColor == swatch.color,
@@ -181,9 +182,14 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 }
             }
         }
+        .disabled(viewModel.isExporting || viewModel.isGeneratingVideo || presets.busy)
+        .navigationBarBackButtonHidden(viewModel.isExporting || viewModel.isGeneratingVideo)
         .navigationTitle("Открытка")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await viewModel.load() }
+        .task {
+            await viewModel.load()
+            await presets.refresh()
+        }
         .alert("Ошибка", isPresented: errorAlertPresented, presenting: viewModel.errorMessage) { _ in
             Button("OK", role: .cancel) {
                 viewModel.dismissError()
@@ -194,18 +200,6 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
     }
 
     // MARK: - Данные
-
-    private var colorSwatches: [(color: Color, name: String)] {
-        [
-            (Color(white: 0.15), "Тёмный"),
-            (Color(white: 0.95), "Светлый"),
-            (.red, "Красный"),
-            (.orange, "Оранжевый"),
-            (.yellow, "Жёлтый"),
-            (.green, "Зелёный"),
-            (.blue, "Синий"),
-        ]
-    }
 
     // MARK: - Биндинги
 

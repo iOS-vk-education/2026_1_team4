@@ -1,8 +1,11 @@
 import SwiftUI
+import AVFoundation
 
 struct MemoryCardView: View {
     let memory: Memory
     let rootURL: URL
+    @State private var byteSize: Int64?
+    @State private var duration: TimeInterval?
 
     private var icon: String { memory.kind == .postcard ? "photo" : "video" }
 
@@ -25,6 +28,15 @@ struct MemoryCardView: View {
                         .padding(.bottom, 48)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                Text(memory.generationState == .ready ? "Готово" : "Черновик")
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.7), in: Capsule())
+                    .padding(8)
+            }
             .overlay(alignment: .topTrailing) {
                 if memory.music != nil {
                     Image(systemName: "music.note")
@@ -43,9 +55,16 @@ struct MemoryCardView: View {
                     HStack {
                         Image(systemName: icon)
                             .accessibilityLabel(memory.kind == .postcard ? Text("Фотооткрытка") : Text("Видео"))
-                        Text(memory.createdAt, format: .dateTime.day().month(.abbreviated))
+                        Text(memory.eventDate ?? memory.createdAt, format: .dateTime.day().month(.abbreviated))
                     }
                     .font(AppFonts.caption)
+                    if byteSize != nil || duration != nil {
+                        HStack(spacing: 6) {
+                            if let duration { Text(duration.formattedTimecode()) }
+                            if let byteSize { Text(byteSize, format: .byteCount(style: .file)) }
+                        }
+                        .font(.caption2)
+                    }
                 }
                 .foregroundStyle(.white)
                 .padding(12)
@@ -54,5 +73,18 @@ struct MemoryCardView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .accessibilityElement(children: .combine)
+            .task(id: memory.exportedFile) {
+                byteSize = nil
+                duration = nil
+                guard let url = memory.shareURL(in: rootURL) else { return }
+                if let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                    byteSize = Int64(bytes)
+                }
+                if url.pathExtension.lowercased() == "mp4",
+                   let time = try? await AVURLAsset(url: url).load(.duration),
+                   time.seconds.isFinite, !Task.isCancelled {
+                    duration = time.seconds
+                }
+            }
     }
 }

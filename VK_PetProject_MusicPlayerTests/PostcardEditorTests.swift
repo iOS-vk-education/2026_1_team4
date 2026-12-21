@@ -339,6 +339,53 @@ struct PostcardEditorViewModelTests {
         #expect(viewModel.errorMessage == nil)
     }
 
+    @Test func failedRegenerationPreservesPreviousExport() async throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = MemoryArchiveService(rootURL: root)
+        let memory = Memory(title: "A", kind: .video)
+        try await service.save(memory)
+        let composer = VideoComposerMock()
+        let editor = makeViewModel(memory: memory, rootURL: root, videoComposer: composer)
+        await editor.load()
+        await editor.generateVideo()
+        let video = try #require(editor.memory?.shareURL(in: root))
+        composer.error = .exportFailed("Ошибка")
+        await editor.generateVideo()
+        let saved = try await service.memory(id: memory.id)
+        #expect(editor.errorMessage != nil)
+        #expect(saved?.shareURL(in: root) == video)
+    }
+
+    @Test func videoReplacesPNGAndRestoresSettings() async throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = MemoryArchiveService(rootURL: root)
+        let memory = Memory(title: "A", kind: .video)
+        try await service.save(memory)
+        let editor = makeViewModel(memory: memory, rootURL: root)
+        await editor.load()
+        await editor.exportPostcard()
+        let png = try #require(editor.memory?.shareURL(in: root))
+        editor.selectAspectRatio(.portrait)
+        editor.selectFont(.serif)
+        editor.selectPlacement(.top)
+        editor.selectTextColor(.blue)
+        editor.captionChanged("Summer")
+        await editor.generateVideo()
+        let reopened = makeViewModel(memory: memory, rootURL: root)
+        await reopened.load()
+        let saved = try #require(reopened.memory)
+        #expect(saved.generationState == .ready)
+        #expect(saved.shareURL(in: root)?.pathExtension == "mp4")
+        #expect(!FileManager.default.fileExists(atPath: png.path))
+        #expect(reopened.caption == "Summer")
+        #expect(reopened.aspectRatio == .portrait)
+        #expect(reopened.fontChoice == .serif)
+        #expect(reopened.placement == .top)
+        #expect(reopened.textColor == .blue)
+    }
+
     @Test("generateVideo без фото и музыки делает одну тихую сцену")
     func generateVideoWithoutPhotosAndMusic() async throws {
         let rootURL = try makeTemporaryDirectory()

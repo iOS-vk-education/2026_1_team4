@@ -74,6 +74,22 @@ struct MemoryDetailView: View {
             .navigationTitle(viewModel.memory?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
+            .safeAreaInset(edge: .bottom) {
+                if let memory = viewModel.memory, memory.generationState == .ready {
+                    VStack(spacing: 10) {
+                        if let url = memory.shareURL(in: archiveService.rootURL) {
+                            ShareLink("Поделиться", item: url)
+                        } else {
+                            Text("Файл удалён. Создайте его заново.").font(.footnote)
+                        }
+                        Button("Сгенерировать заново") { isPostcardPresented = true }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(.regularMaterial)
+                }
+            }
             .background(AppColors.background.ignoresSafeArea())
             .task {
                 await viewModel.load()

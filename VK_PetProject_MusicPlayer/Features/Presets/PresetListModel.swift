@@ -1,0 +1,61 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class PresetListModel {
+    private let service: any PresetLibraryServiceProtocol
+    private(set) var items: [PostcardPreset] = []
+    private(set) var busy = false
+    var message: String?
+
+    init(service: any PresetLibraryServiceProtocol = PresetLibraryService.shared) {
+        self.service = service
+    }
+
+    func refresh() async {
+        await perform { self.items = try await self.service.fetch() }
+    }
+
+    func save(name: String, editor: any PostcardEditorViewModelProtocol) async {
+        await perform {
+            let item = try await editor.makePreset(name: name)
+            try await self.service.save(item)
+            self.items = try await self.service.fetch()
+            self.message = editor.memory?.music != nil && item.musicTrackID == nil
+                ? String(localized: "Пресет сохранён без музыки. Трек не найден в библиотеке.")
+                : String(localized: "Пресет сохранён.")
+        }
+    }
+
+    func apply(_ preset: PostcardPreset, editor: any PostcardEditorViewModelProtocol) async {
+        await perform {
+            self.message = try await editor.applyPreset(preset) ?? String(localized: "Пресет применён.")
+        }
+    }
+
+    func rename(_ item: PostcardPreset, to name: String) async {
+        await perform {
+            try await self.service.rename(id: item.id, name: name)
+            self.items = try await self.service.fetch()
+        }
+    }
+
+    func delete(_ item: PostcardPreset) async {
+        await perform {
+            try await self.service.delete(id: item.id)
+            self.items = try await self.service.fetch()
+        }
+    }
+
+    private func perform(_ action: () async throws -> Void) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            try await action()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}

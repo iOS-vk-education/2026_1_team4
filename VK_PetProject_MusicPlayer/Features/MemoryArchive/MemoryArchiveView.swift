@@ -36,30 +36,41 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            content
-                .navigationTitle("Воспоминания")
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            creationOptions
-                        } label: {
-                            Label("Создать", systemImage: "plus")
-                        }
-                        .disabled(isCreating || viewModel.state == .loading)
+            VStack(spacing: 0) {
+                if case .content = viewModel.state {
+                    Picker("Статус", selection: $viewModel.filter) {
+                        Text("Все").tag(nil as Memory.GenerationState?)
+                        Text("Готовые").tag(Memory.GenerationState.ready as Memory.GenerationState?)
+                        Text("Черновики").tag(Memory.GenerationState.draft as Memory.GenerationState?)
                     }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
                 }
-                .background(AppColors.background.ignoresSafeArea())
-                .task { await viewModel.loadMemories() }
-                .navigationDestination(for: Memory.ID.self) { memoryID in
-                    MemoryDetailView(
-                        memoryID: memoryID,
-                        archiveService: archiveService,
-                        mediaLoader: mediaLoader,
-                        trackLibrary: trackLibrary,
-                        network: network,
-                        audioDownloader: audioDownloader
-                    )
+                content
+            }
+            .navigationTitle("Воспоминания")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        creationOptions
+                    } label: {
+                        Label("Создать", systemImage: "plus")
+                    }
+                    .disabled(isCreating || viewModel.state == .loading)
                 }
+            }
+            .background(AppColors.background.ignoresSafeArea())
+            .task { await viewModel.loadMemories() }
+            .navigationDestination(for: Memory.ID.self) { memoryID in
+                MemoryDetailView(
+                    memoryID: memoryID,
+                    archiveService: archiveService,
+                    mediaLoader: mediaLoader,
+                    trackLibrary: trackLibrary,
+                    network: network,
+                    audioDownloader: audioDownloader
+                )
+            }
         }
         .tint(AppColors.accent)
         .alert("Удалить воспоминание?", isPresented: Binding(
@@ -109,7 +120,7 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
 
     @ViewBuilder
     private var content: some View {
-        switch viewModel.state {
+        switch viewModel.visibleState {
         case .loading:
             VStack(spacing: 12) {
                 ProgressView()
@@ -155,6 +166,11 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
+                            if let url = memory.shareURL(in: archiveService.rootURL) {
+                                ShareLink(item: url) {
+                                    Label("Поделиться", systemImage: "square.and.arrow.up")
+                                }
+                            }
                             Button("Удалить", systemImage: "trash", role: .destructive) {
                                 pendingDeletion = memory
                             }
@@ -163,6 +179,11 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                     }
                 }
                 .padding()
+            }
+            .overlay {
+                if memories.isEmpty {
+                    ContentUnavailableView("Нет воспоминаний с этим статусом", systemImage: "rectangle.stack")
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 createButton.background(.regularMaterial)

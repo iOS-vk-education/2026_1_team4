@@ -59,6 +59,20 @@ final class TrackListViewModel<Service: TrackLibraryServiceProtocol>: Observable
         }
     }
 
+    func toggleFavorite(for track: Track) async {
+        guard case .content(var tracks) = state,
+              let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        tracks[index].isFavorite.toggle()
+        do {
+            try await libraryService.setFavorite(id: track.id, isFavorite: tracks[index].isFavorite)
+        } catch {
+            state = .error(error.localizedDescription)
+            return
+        }
+        state = .content(tracks)
+        if selectedTrack?.id == track.id { selectedTrack = tracks[index] }
+    }
+
     func didSelectTrack(_ track: Track) {
         selectedTrack = track
     }

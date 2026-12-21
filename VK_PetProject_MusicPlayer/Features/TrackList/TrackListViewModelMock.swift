@@ -56,6 +56,14 @@ final class TrackListViewModelMock: TrackListViewModelProtocol {
         }
     }
 
+    func toggleFavorite(for track: Track) async {
+        guard case .content(var tracks) = state,
+              let index = tracks.firstIndex(where: { $0.id == track.id }) else { return }
+        tracks[index].isFavorite.toggle()
+        state = .content(tracks)
+        if selectedTrack?.id == track.id { selectedTrack = tracks[index] }
+    }
+
     func didSelectTrack(_ track: Track) {
         selectedTrack = track
     }

@@ -16,6 +16,7 @@ protocol TrackListViewModelProtocol: ObservableObject, AnyObject {
     var selectedTrackIDs: Set<Track.ID> { get }
     var importErrorMessage: String? { get }
 
+    func toggleFavorite(for track: Track) async
     func loadTracks() async
     /// Обрабатывает результат системного пикера; отмена выбора игнорируется.
     func handleImportSelection(_ result: Result<[URL], Error>) async

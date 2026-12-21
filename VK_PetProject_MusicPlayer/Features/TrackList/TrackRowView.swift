@@ -23,8 +23,35 @@ private enum Constants {
 struct TrackRowView: View {
     let track: Track
     let isSelected: Bool
+    let onTap: () -> Void
+    let onFavorite: () -> Void
 
     var body: some View {
+        HStack(spacing: Constants.spacing) {
+            Button(action: onTap) {
+                details.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onFavorite) {
+                Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                    .foregroundStyle(AppColors.accent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(track.isFavorite ? Text("Убрать из избранного") : Text("Добавить в избранное"))
+            .accessibilityValue(Text(track.title))
+        }
+        .padding(.horizontal, Constants.horizontalPadding)
+        .padding(.vertical, Constants.verticalPadding)
+        .background {
+            RoundedRectangle(cornerRadius: Constants.highlightRadius)
+                .fill(AppColors.accent.opacity(isSelected ? Constants.highlightOpacity : 0))
+        }
+    }
+
+    private var details: some View {
         HStack(spacing: Constants.spacing) {
             artwork
 
@@ -45,13 +72,6 @@ struct TrackRowView: View {
                 .font(AppFonts.timecode)
                 .foregroundStyle(AppColors.textSecondary)
         }
-        .padding(.horizontal, Constants.horizontalPadding)
-        .padding(.vertical, Constants.verticalPadding)
-        .background {
-            RoundedRectangle(cornerRadius: Constants.highlightRadius)
-                .fill(AppColors.accent.opacity(isSelected ? Constants.highlightOpacity : 0))
-        }
-        .contentShape(Rectangle())
     }
 
     private var artwork: some View {
@@ -98,7 +118,7 @@ struct TrackRowView: View {
 
 #Preview {
     List {
-        TrackRowView(track: Track.samples[0], isSelected: true)
-        TrackRowView(track: Track.samples[1], isSelected: false)
+        TrackRowView(track: Track.samples[0], isSelected: true, onTap: {}, onFavorite: {})
+        TrackRowView(track: Track.samples[1], isSelected: false, onTap: {}, onFavorite: {})
     }
 }

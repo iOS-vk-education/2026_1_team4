@@ -33,6 +33,13 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         self.delay = delay
     }
 
+    func setFavorite(id: Track.ID, isFavorite: Bool) async throws {
+        var tracks = try result.get()
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isFavorite = isFavorite
+        result = .success(tracks)
+    }
+
     func fetch() async throws -> [Track] {
         fetchCallCount += 1
         if delay != .zero {

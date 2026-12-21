@@ -81,6 +81,7 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
                     title: track.title,
                     artist: track.artist,
                     duration: track.duration,
+                    isFavorite: track.isFavorite,
                     sourceURL: fileURL,
                     rootURL: self.rootURL
                 )
@@ -95,6 +96,10 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             try? await FileStorage.removeFiles([record.relativePath], rootURL: rootURL)
             throw ServiceError.importFailed
         }
+    }
+
+    func setFavorite(id: Track.ID, isFavorite: Bool) async throws {
+        records = try FileStorage.settingFavorite(id: id, isFavorite: isFavorite, rootURL: rootURL)
     }
 
     func delete(ids: Set<Track.ID>) async throws {
@@ -121,7 +126,8 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             title: record.title,
             artist: record.artist,
             duration: record.duration,
-            artworkColor: AppColors.artworkPlaceholder
+            artworkColor: AppColors.artworkPlaceholder,
+            isFavorite: record.isFavorite
         )
     }
 }
@@ -134,6 +140,19 @@ private nonisolated struct StoredTrack: Codable, Sendable {
     let title: String
     let artist: String
     let duration: TimeInterval
+    var isFavorite = false
+}
+
+extension StoredTrack {
+    nonisolated init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        relativePath = try values.decode(String.self, forKey: .relativePath)
+        title = try values.decode(String.self, forKey: .title)
+        artist = try values.decode(String.self, forKey: .artist)
+        duration = try values.decode(TimeInterval.self, forKey: .duration)
+        isFavorite = try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+    }
 }
 
 // MARK: - Файловые операции
@@ -167,6 +186,16 @@ private nonisolated enum FileStorage {
         try manifestLock.withLock {
             var current = try readManifest(rootURL: rootURL)
             current += newRecords
+            try writeManifest(current, rootURL: rootURL)
+            return current
+        }
+    }
+
+    static func settingFavorite(id: UUID, isFavorite: Bool, rootURL: URL) throws -> [StoredTrack] {
+        try manifestLock.withLock {
+            var current = try readManifest(rootURL: rootURL)
+            guard let index = current.firstIndex(where: { $0.id == id }) else { return current }
+            current[index].isFavorite = isFavorite
             try writeManifest(current, rootURL: rootURL)
             return current
         }
@@ -211,7 +240,7 @@ private nonisolated enum FileStorage {
 
     /// Копирует готовый аудиофайл и возвращает запись манифеста с заданными метаданными.
     @concurrent
-    static func addTrack(id: UUID, title: String, artist: String, duration: TimeInterval, sourceURL: URL, rootURL: URL) async throws -> StoredTrack {
+    static func addTrack(id: UUID, title: String, artist: String, duration: TimeInterval, isFavorite: Bool, sourceURL: URL, rootURL: URL) async throws -> StoredTrack {
         let audioDirectory = rootURL.appendingPathComponent(audioDirectoryName, isDirectory: true)
         try FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
 
@@ -225,7 +254,8 @@ private nonisolated enum FileStorage {
             relativePath: relativePath,
             title: title,
             artist: artist,
-            duration: duration
+            duration: duration,
+            isFavorite: isFavorite
         )
     }
 

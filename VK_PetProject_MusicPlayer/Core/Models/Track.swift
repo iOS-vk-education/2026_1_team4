@@ -20,6 +20,7 @@ struct Track: Identifiable, Equatable, Sendable {
     let artist: String
     let duration: TimeInterval
     let artworkColor: Color
+    var isFavorite: Bool
     let artwork: TrackArtwork
 
     init(
@@ -29,9 +30,11 @@ struct Track: Identifiable, Equatable, Sendable {
         duration: TimeInterval,
         artworkColor: Color,
         artworkName: String? = nil,
-        artworkURL: URL? = nil
+        artworkURL: URL? = nil,
+        isFavorite: Bool = false
     ) {
         self.id = id
+        self.isFavorite = isFavorite
         self.title = title
         self.artist = artist
         self.duration = duration

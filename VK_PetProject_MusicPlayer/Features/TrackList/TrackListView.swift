@@ -41,6 +41,7 @@ private enum Constants {
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @StateObject private var viewModel: VM
+    @State private var favoritesOnly = false
     private let onPreviewTrack: (Track) -> Void
     @State private var isDeleteAlertPresented = false
     @State private var isImporterPresented = false
@@ -52,12 +53,22 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     var body: some View {
         NavigationStack {
-            content
-                .navigationTitle(navigationTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { toolbarContent }
-                .background(AppColors.background.ignoresSafeArea())
-                .task { await viewModel.loadTracks() }
+            VStack(spacing: 0) {
+                Picker("Раздел библиотеки", selection: $favoritesOnly) {
+                    Text("Треки").tag(false)
+                    Text("Избранное").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+                .disabled(viewModel.isSelectionMode)
+
+                content
+            }
+            .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbarContent }
+            .background(AppColors.background.ignoresSafeArea())
+            .task { await viewModel.loadTracks() }
         }
         .tint(AppColors.accent)
         .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
@@ -121,7 +132,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
                 .accessibilityLabel(Constants.addTitle)
             }
         }
-        if isContentState {
+        if isContentState && (!favoritesOnly || !viewModel.state.favorites.isEmpty || viewModel.isSelectionMode) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(viewModel.isSelectionMode ? Constants.doneTitle : Constants.selectTitle) {
                     viewModel.toggleSelectionMode()
@@ -162,6 +173,8 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         switch viewModel.state {
         case .loading:
             loadingView
+        case .empty where favoritesOnly, .content where favoritesOnly:
+            FavoritesView(tracks: viewModel.state.favorites, list: tracksList)
         case .empty:
             EmptyStateView(
                 icon: Constants.emptyIcon,
@@ -206,15 +219,20 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     private func tracksList(_ tracks: [Track]) -> some View {
         List(tracks) { track in
-            Button {
-                didTapTrack(track)
-            } label: {
-                TrackRowView(
-                    track: track,
-                    isSelected: viewModel.selectedTrackIDs.contains(track.id) || viewModel.selectedTrack?.id == track.id
-                )
-            }
-            .buttonStyle(.plain)
+            TrackRowView(
+                track: track,
+                isSelected: viewModel.selectedTrackIDs.contains(track.id) || viewModel.selectedTrack?.id == track.id,
+                onTap: { didTapTrack(track) },
+                onFavorite: {
+                    Task {
+                        await viewModel.toggleFavorite(for: track)
+                        if favoritesOnly, viewModel.selectedTrackIDs.contains(track.id),
+                           !viewModel.state.favorites.contains(where: { $0.id == track.id }) {
+                            viewModel.toggleSelection(for: track)
+                        }
+                    }
+                }
+            )
             .listRowBackground(AppColors.surface)
             .listRowSeparatorTint(AppColors.separator)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {

@@ -12,4 +12,9 @@ enum TrackListViewState: Equatable, Sendable {
     case empty
     case error(String)
     case content([Track])
+
+    var favorites: [Track] {
+        guard case .content(let tracks) = self else { return [] }
+        return tracks.filter(\.isFavorite)
+    }
 }

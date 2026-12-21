@@ -9,6 +9,7 @@ import Foundation
 
 @MainActor
 protocol TrackLibraryServiceProtocol {
+    func setFavorite(id: Track.ID, isFavorite: Bool) async throws
     func fetch() async throws -> [Track]
 
     /// Копирует аудио в хранилище и сохраняет метаданные; исходные файлы не трогает.

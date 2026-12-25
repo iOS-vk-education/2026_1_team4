@@ -84,7 +84,7 @@ final class MemoryDetailViewModelMock: MemoryDetailViewModelProtocol {
         memory?.music = nil
     }
 
-    func togglePreviewPlayback(url: URL) {
+    func togglePreviewPlayback(url: URL) async {
         playingPreviewURL = playingPreviewURL == url ? nil : url
     }
 }

@@ -31,10 +31,12 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
     private let network: any NetworkServiceProtocol
     private let audioDownloader: any MusicPreviewDownloading
     private let searchDebounceDuration: Duration
+    private let localPreviewEngine: AudioPlayerEngine
 
     /// Текущая отложенная задача поиска: новый запрос отменяет устаревшую.
     private var itunesSearchTask: Task<Void, Never>?
-    private var audioPlayer: AVAudioPlayer?
+    /// Токен текущего локального превью: устаревший запуск не должен звучать после остановки.
+    private var localPreviewToken: UUID?
     /// Потоковое превью iTunes: AVPlayer вместо AVAudioPlayer (падал на http-URL).
     private var previewPlayer: AVPlayer?
 
@@ -47,7 +49,8 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         trackLibrary: any TrackLibraryServiceProtocol,
         network: any NetworkServiceProtocol,
         audioDownloader: any MusicPreviewDownloading,
-        searchDebounceDuration: Duration = .milliseconds(350)
+        searchDebounceDuration: Duration = .milliseconds(350),
+        localPreviewEngine: AudioPlayerEngine? = nil
     ) {
         self.memoryID = memoryID
         self.archiveService = archiveService
@@ -56,6 +59,9 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         self.network = network
         self.audioDownloader = audioDownloader
         self.searchDebounceDuration = searchDebounceDuration
+        self.localPreviewEngine = localPreviewEngine ?? AudioPlayerEngine { url in
+            try AVAudioPlayer(contentsOf: url)
+        }
     }
 
     func prepareForEditing(_ current: Memory) {
@@ -312,7 +318,7 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
 
     // MARK: - Прослушивание
 
-    func togglePreviewPlayback(url: URL) {
+    func togglePreviewPlayback(url: URL) async {
         if playingPreviewURL == url {
             stopPreviewPlayback()
             return
@@ -320,14 +326,25 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         stopPreviewPlayback()
         playingPreviewURL = url
         if url.isFileURL {
-            // Локальный файл — AVAudioPlayer.
-            guard let player = try? AVAudioPlayer(contentsOf: url) else {
-                errorMessage = "Не удалось воспроизвести файл."
+            // Локальный файл — AVAudioPlayer в фоновом аудио-акторе:
+            // play() синхронно запускает оборудование и не должен блокировать главный поток.
+            let token = UUID()
+            localPreviewToken = token
+            do {
+                let snapshot = try await localPreviewEngine.start(url: url, token: token)
+                guard localPreviewToken == token else { return }
+                guard snapshot.isPlaying else {
+                    localPreviewToken = nil
+                    playingPreviewURL = nil
+                    errorMessage = "Не удалось воспроизвести файл."
+                    return
+                }
+            } catch {
+                guard localPreviewToken == token else { return }
+                localPreviewToken = nil
                 playingPreviewURL = nil
-                return
+                errorMessage = "Не удалось воспроизвести файл."
             }
-            player.play()
-            audioPlayer = player
         } else {
             // Поток превью iTunes — AVPlayer: AVAudioPlayer на http-URL
             // падает с Range out of bounds при разборе scheme.
@@ -338,8 +355,12 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
     }
 
     func stopPreviewPlayback() {
-        audioPlayer?.stop()
-        audioPlayer = nil
+        if let token = localPreviewToken {
+            localPreviewToken = nil
+            Task { [localPreviewEngine] in
+                await localPreviewEngine.stop(token: token)
+            }
+        }
         previewPlayer?.pause()
         previewPlayer = nil
         playingPreviewURL = nil

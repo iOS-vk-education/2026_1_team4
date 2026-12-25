@@ -280,7 +280,9 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
 
     private func playButton(for url: URL) -> some View {
         Button {
-            viewModel.togglePreviewPlayback(url: url)
+            Task {
+                await viewModel.togglePreviewPlayback(url: url)
+            }
         } label: {
             Image(systemName: viewModel.playingPreviewURL == url ? Constants.pauseIcon : Constants.playIcon)
         }

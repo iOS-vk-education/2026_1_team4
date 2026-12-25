@@ -69,7 +69,9 @@ struct InlineTrackPlayerView: View {
 
     private var playPauseButton: some View {
         Button {
-            player.togglePlayback()
+            Task {
+                await player.togglePlayback()
+            }
         } label: {
             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: Constants.iconSize, weight: .semibold))
@@ -90,8 +92,10 @@ struct InlineTrackPlayerView: View {
             }
         } else if isScrubbing {
             let target = scrubTime
-            player.seek(to: target)
-            isScrubbing = false
+            Task {
+                await player.seek(to: target)
+                isScrubbing = false
+            }
         }
     }
 }

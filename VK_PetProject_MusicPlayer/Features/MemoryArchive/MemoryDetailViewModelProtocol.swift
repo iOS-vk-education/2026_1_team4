@@ -53,5 +53,5 @@ protocol MemoryDetailViewModelProtocol: ObservableObject, AnyObject {
     func selectITunesTrack(_ remote: RemoteTrack) async
     func removeMusic() async
     /// Запускает или останавливает прослушивание файла по `url`.
-    func togglePreviewPlayback(url: URL)
+    func togglePreviewPlayback(url: URL) async
 }

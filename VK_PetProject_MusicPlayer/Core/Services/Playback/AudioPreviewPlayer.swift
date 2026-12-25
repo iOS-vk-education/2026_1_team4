@@ -1,4 +1,5 @@
 import AVFoundation
+import Dispatch
 import Observation
 
 @MainActor
@@ -8,14 +9,14 @@ protocol AudioPreviewPlaying: AnyObject {
     var isPlaying: Bool { get }
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
-    func togglePreview(trackID: Track.ID, url: URL)
-    func togglePlayback()
-    func seek(to time: TimeInterval)
+    func togglePreview(trackID: Track.ID, url: URL) async
+    func togglePlayback() async
+    func seek(to time: TimeInterval) async
     func stop()
 }
 
-@MainActor
-protocol PreviewAudio: AnyObject {
+/// Аудио-бэкенд, методы которого вызываются только из `AudioPlayerEngine`.
+nonisolated protocol PreviewAudio: AnyObject {
     var isPlaying: Bool { get }
     var currentTime: TimeInterval { get set }
     var duration: TimeInterval { get }
@@ -25,6 +26,106 @@ protocol PreviewAudio: AnyObject {
 }
 
 extension AVAudioPlayer: PreviewAudio {}
+
+/// Снимок состояния аппаратного плеера, безопасно передаваемый на главный актор.
+nonisolated struct AudioPlaybackSnapshot: Sendable, Equatable {
+    let isPlaying: Bool
+    let currentTime: TimeInterval
+    let duration: TimeInterval
+}
+
+/// Настройка и активация системной аудиосессии вне главного потока:
+/// синхронные вызовы AVAudioSession могут блокировать UI.
+private nonisolated enum SystemAudioSession {
+    static func activateForPlayback() async throws {
+        try await Task.detached(priority: .userInitiated) {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, options: [.mixWithOthers])
+            _ = try await session.activate(options: [])
+        }.value
+    }
+}
+
+/// Весь доступ к AVAudioPlayer идёт через этот актор на отдельной последовательной очереди.
+/// `play()` и `stop()` синхронно запускают и освобождают аудиооборудование, поэтому
+/// на главном потоке они приводят к предупреждению AVAudioSession Hang Risk.
+actor AudioPlayerEngine {
+    private let executor = DispatchSerialQueue(label: "com.pulse.audio-preview.hardware")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
+
+    private let makeAudio: @Sendable (URL) throws -> any PreviewAudio
+    private var audio: (any PreviewAudio)?
+    private var currentToken: UUID?
+
+    init(makeAudio: @escaping @Sendable (URL) throws -> any PreviewAudio) {
+        self.makeAudio = makeAudio
+    }
+
+    /// Останавливает предыдущий плеер, создаёт новый и запускает воспроизведение.
+    func start(url: URL, token: UUID) throws -> AudioPlaybackSnapshot {
+        audio?.stop()
+        audio = nil
+        currentToken = token
+        let created = try makeAudio(url)
+        audio = created
+        if !created.play() {
+            audio = nil
+            currentToken = nil
+        }
+        return Self.snapshot(for: created)
+    }
+
+    func play(token: UUID) -> Bool {
+        guard token == currentToken, let audio else { return false }
+        return audio.play()
+    }
+
+    func pause(token: UUID) -> AudioPlaybackSnapshot? {
+        guard token == currentToken, let audio else { return nil }
+        audio.pause()
+        return Self.snapshot(for: audio)
+    }
+
+    func seek(to time: TimeInterval, token: UUID) -> TimeInterval? {
+        guard token == currentToken, let audio else { return nil }
+        let length = Self.validDuration(audio.duration)
+        let target = Self.clamped(time, upperBound: length)
+        audio.currentTime = target
+        return Self.clamped(audio.currentTime, upperBound: length)
+    }
+
+    func snapshot(token: UUID) -> AudioPlaybackSnapshot? {
+        guard token == currentToken, let audio else { return nil }
+        return Self.snapshot(for: audio)
+    }
+
+    /// Останавливает только тот плеер, для которого выдавался токен:
+    /// устаревшая команда остановки не может прервать уже начатый новый трек.
+    func stop(token: UUID) {
+        guard token == currentToken else { return }
+        audio?.stop()
+        audio = nil
+        currentToken = nil
+    }
+
+    private static func snapshot(for audio: any PreviewAudio) -> AudioPlaybackSnapshot {
+        let duration = validDuration(audio.duration)
+        return AudioPlaybackSnapshot(
+            isPlaying: audio.isPlaying,
+            currentTime: clamped(audio.currentTime, upperBound: duration),
+            duration: duration
+        )
+    }
+
+    private static func validDuration(_ value: TimeInterval) -> TimeInterval {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    private static func clamped(_ value: TimeInterval, upperBound: TimeInterval) -> TimeInterval {
+        guard value.isFinite else { return 0 }
+        return min(max(value, 0), max(upperBound, 0))
+    }
+}
 
 /// Проигрывает выбранный трек библиотеки и публикует состояние для inline-плеера.
 @MainActor
@@ -47,29 +148,35 @@ final class AudioPreviewPlayer: AudioPreviewPlaying {
         isPlaying ? activeTrackID : nil
     }
 
-    @ObservationIgnored private let makeAudio: (URL) throws -> any PreviewAudio
+    @ObservationIgnored private let engine: AudioPlayerEngine
+    @ObservationIgnored private let activateAudioSession: () async throws -> Void
     @ObservationIgnored private let progressInterval: TimeInterval
-    @ObservationIgnored private var current: (id: Track.ID, url: URL, audio: any PreviewAudio)?
+    @ObservationIgnored private var activeToken: UUID?
+    @ObservationIgnored private var activeURL: URL?
+    @ObservationIgnored private var sessionIsActive = false
     @ObservationIgnored private var progressTask: Task<Void, Never>?
+    @ObservationIgnored private var playbackGeneration = 0
+    @ObservationIgnored private var pendingStopTask: Task<Void, Never>?
 
     convenience init() {
-        var configured = false
-        self.init { url in
-            let audio = try AVAudioPlayer(contentsOf: url)
-            if !configured {
-                try AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
-                configured = true
+        self.init(
+            activateAudioSession: {
+                try await SystemAudioSession.activateForPlayback()
+            },
+            makeAudio: { url in
+                try AVAudioPlayer(contentsOf: url)
             }
-            return audio
-        }
+        )
     }
 
     init(
         progressInterval: TimeInterval = Constants.progressInterval,
-        makeAudio: @escaping (URL) throws -> any PreviewAudio
+        activateAudioSession: @escaping () async throws -> Void = {},
+        makeAudio: @escaping @Sendable (URL) throws -> any PreviewAudio
     ) {
         self.progressInterval = progressInterval
-        self.makeAudio = makeAudio
+        self.activateAudioSession = activateAudioSession
+        self.engine = AudioPlayerEngine(makeAudio: makeAudio)
     }
 
     deinit {
@@ -77,96 +184,134 @@ final class AudioPreviewPlayer: AudioPreviewPlaying {
     }
 
     /// Нажатие на строку: другой трек запускается с начала, тот же — ставится на паузу или продолжается.
-    func togglePreview(trackID: Track.ID, url: URL) {
+    func togglePreview(trackID: Track.ID, url: URL) async {
         guard url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) else {
             stop()
             return
         }
 
-        if let current, current.id == trackID, current.url == url {
-            toggleCurrentPlayback()
+        if activeTrackID == trackID, activeURL == url {
+            await toggleCurrentPlayback()
             return
         }
 
         stop()
+        let generation = playbackGeneration
+        let token = UUID()
+        activeToken = token
+        activeURL = url
         do {
-            let audio = try makeAudio(url)
-            if audio.play() {
-                current = (id: trackID, url: url, audio: audio)
-                activeTrackID = trackID
-                isPlaying = true
-                duration = Self.validDuration(audio.duration)
-                currentTime = Self.clamped(audio.currentTime, upperBound: duration)
-                startProgressTimer()
+            try await ensureAudioSessionActive()
+            guard generation == playbackGeneration, !Task.isCancelled else { return }
+            let snapshot = try await engine.start(url: url, token: token)
+            guard generation == playbackGeneration else { return }
+            guard !Task.isCancelled, snapshot.isPlaying else {
+                stop()
+                return
             }
+            activeTrackID = trackID
+            isPlaying = true
+            duration = snapshot.duration
+            currentTime = snapshot.currentTime
+            startProgressTimer()
         } catch {
-            // A missing or unreadable recording leaves the preview stopped.
-            stop()
+            // Ошибка активации сессии или чтения файла оставляет плеер остановленным.
+            // Не трогаем состояние, если за время await уже начали другой трек.
+            if generation == playbackGeneration {
+                stop()
+            }
         }
     }
 
     /// Явная кнопка play/pause в раскрытой строке.
-    func togglePlayback() {
-        guard current != nil else { return }
-        toggleCurrentPlayback()
+    func togglePlayback() async {
+        guard activeToken != nil else { return }
+        await toggleCurrentPlayback()
     }
 
     /// Перематывает активный трек, не меняя состояние play/pause.
-    func seek(to time: TimeInterval) {
-        guard let current else { return }
-        let length = duration > 0 ? duration : Self.validDuration(current.audio.duration)
-        let target = Self.clamped(time, upperBound: length)
-        current.audio.currentTime = target
-        currentTime = target
+    func seek(to time: TimeInterval) async {
+        guard let token = activeToken else { return }
+        let generation = playbackGeneration
+        let target = Self.clamped(time, upperBound: duration)
+        let actual = await engine.seek(to: target, token: token)
+        guard generation == playbackGeneration, let actual else { return }
+        currentTime = Self.clamped(actual, upperBound: duration)
     }
 
+    /// Синхронно сбрасывает состояние для UI; остановка аудиооборудования уходит в actor.
     func stop() {
+        playbackGeneration &+= 1
         stopProgressTimer()
-        current?.audio.stop()
-        current = nil
+        let token = activeToken
+        activeToken = nil
+        activeURL = nil
         activeTrackID = nil
         isPlaying = false
         currentTime = 0
         duration = 0
+        guard let token else { return }
+        pendingStopTask = Task { [engine] in
+            await engine.stop(token: token)
+        }
     }
 
-    /// Забирает актуальную позицию у аудиоплеера. Вызывается таймером и в тестах.
-    func refreshProgress() {
-        guard let current, isPlaying else { return }
-        let audio = current.audio
-        guard audio.isPlaying else {
+    /// Ждёт завершения фоновой остановки. Нужен тестам и не используется в UI.
+    func waitForPendingStop() async {
+        await pendingStopTask?.value
+    }
+
+    /// Забирает актуальную позицию у аудиоплеера. Вызывается циклом прогресса и в тестах.
+    func refreshProgress() async {
+        guard isPlaying, let token = activeToken else { return }
+        let generation = playbackGeneration
+        guard let snapshot = await engine.snapshot(token: token) else { return }
+        guard generation == playbackGeneration, isPlaying else { return }
+        if !snapshot.isPlaying {
             // Трек закончился: строка остаётся раскрытой, но готова к повторному запуску с нуля.
             isPlaying = false
             currentTime = 0
             stopProgressTimer()
             return
         }
-
-        let length = Self.validDuration(audio.duration)
+        let length = snapshot.duration
         if length > 0 {
             duration = length
         }
-        currentTime = Self.clamped(audio.currentTime, upperBound: duration)
+        currentTime = Self.clamped(snapshot.currentTime, upperBound: duration)
     }
 
     // MARK: - Private
 
-    private func toggleCurrentPlayback() {
-        guard let current else { return }
-        if current.audio.isPlaying {
-            current.audio.pause()
+    private func ensureAudioSessionActive() async throws {
+        guard !sessionIsActive else { return }
+        try await activateAudioSession()
+        sessionIsActive = true
+    }
+
+    private func toggleCurrentPlayback() async {
+        guard let token = activeToken else { return }
+        let generation = playbackGeneration
+        if isPlaying {
+            let snapshot = await engine.pause(token: token)
+            guard generation == playbackGeneration else { return }
             isPlaying = false
-            currentTime = Self.clamped(current.audio.currentTime, upperBound: duration)
+            if let snapshot {
+                currentTime = Self.clamped(snapshot.currentTime, upperBound: duration)
+            }
             stopProgressTimer()
             return
         }
 
         // После окончания AVAudioPlayer нужно явно вернуть на начало перед повтором.
         if duration > 0, currentTime >= duration - Constants.restartTolerance {
-            current.audio.currentTime = 0
-            currentTime = 0
+            let actual = await engine.seek(to: 0, token: token)
+            guard generation == playbackGeneration else { return }
+            currentTime = actual ?? 0
         }
-        if current.audio.play() {
+        let started = await engine.play(token: token)
+        guard generation == playbackGeneration else { return }
+        if started {
             isPlaying = true
             startProgressTimer()
         } else {
@@ -185,7 +330,7 @@ final class AudioPreviewPlayer: AudioPreviewPlaying {
                     return
                 }
                 guard !Task.isCancelled, let self else { return }
-                self.refreshProgress()
+                await self.refreshProgress()
             }
         }
     }
@@ -193,10 +338,6 @@ final class AudioPreviewPlayer: AudioPreviewPlaying {
     private func stopProgressTimer() {
         progressTask?.cancel()
         progressTask = nil
-    }
-
-    private static func validDuration(_ value: TimeInterval) -> TimeInterval {
-        value.isFinite && value > 0 ? value : 0
     }
 
     private static func clamped(_ value: TimeInterval, upperBound: TimeInterval) -> TimeInterval {

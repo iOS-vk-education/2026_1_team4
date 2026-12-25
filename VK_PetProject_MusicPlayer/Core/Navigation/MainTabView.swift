@@ -77,7 +77,9 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol>: View {
             previewPlayer.stop()
             return
         }
-        previewPlayer.togglePreview(trackID: track.id, url: url)
+        Task {
+            await previewPlayer.togglePreview(trackID: track.id, url: url)
+        }
     }
 }
 

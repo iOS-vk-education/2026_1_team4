@@ -241,6 +241,7 @@ struct TrackArtworkTests {
         let loaded = try #require(try await library.fetch().first)
         #expect(loaded.title == "Image")
         #expect(loaded.artist == "Phlocalyst & cocabona")
+        #expect(loaded.remoteTrackID == song.id)
         guard case .local(let artworkFile) = loaded.artwork else {
             Issue.record("Ожидалась локальная обложка, получено \(loaded.artwork)")
             return

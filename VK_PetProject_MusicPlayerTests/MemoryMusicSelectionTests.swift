@@ -314,6 +314,7 @@ struct MemoryMusicSelectionTests {
         await model.load()
         await model.selectITunesTrack(makeRemoteTrack())
         let track = try #require(model.localTracks.first)
+        #expect(track.remoteTrackID == 1)
         await model.selectITunesTrack(makeRemoteTrack())
         #expect(model.localTracks.map(\.id) == [track.id])
         await model.selectLocalTrack(track)

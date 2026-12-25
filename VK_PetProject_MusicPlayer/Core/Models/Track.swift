@@ -23,6 +23,9 @@ struct Track: Identifiable, Equatable, Sendable {
     let artworkColor: Color
     var isFavorite: Bool
     let artwork: TrackArtwork
+    /// Идентификатор трека в iTunes для точного сопоставления с поисковой выдачей.
+    /// nil — локально импортированный трек или старая запись без сохранённого ID.
+    let remoteTrackID: Int?
 
     init(
         id: UUID = UUID(),
@@ -33,6 +36,7 @@ struct Track: Identifiable, Equatable, Sendable {
         artworkName: String? = nil,
         artworkURL: URL? = nil,
         artworkFileURL: URL? = nil,
+        remoteTrackID: Int? = nil,
         isFavorite: Bool = false
     ) {
         self.id = id
@@ -41,6 +45,7 @@ struct Track: Identifiable, Equatable, Sendable {
         self.artist = artist
         self.duration = duration
         self.artworkColor = artworkColor
+        self.remoteTrackID = remoteTrackID
         
         if let fileURL = artworkFileURL {
             self.artwork = .local(fileURL)

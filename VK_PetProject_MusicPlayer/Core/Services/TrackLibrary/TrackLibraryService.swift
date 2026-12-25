@@ -88,6 +88,7 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
                     artist: track.artist,
                     duration: track.duration,
                     isFavorite: track.isFavorite,
+                    remoteTrackID: track.remoteTrackID,
                     artwork: artwork,
                     sourceURL: fileURL,
                     rootURL: rootURL
@@ -144,6 +145,7 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             duration: record.duration,
             artworkColor: AppColors.artworkPlaceholder,
             artworkFileURL: artworkFileURL,
+            remoteTrackID: record.remoteTrackID,
             isFavorite: record.isFavorite
         )
     }
@@ -185,6 +187,7 @@ private nonisolated struct StoredTrack: Codable, Sendable {
     let duration: TimeInterval
     var isFavorite = false
     var artworkRelativePath: String? = nil
+    var remoteTrackID: Int? = nil
 }
 
 extension StoredTrack {
@@ -197,6 +200,7 @@ extension StoredTrack {
         duration = try values.decode(TimeInterval.self, forKey: .duration)
         isFavorite = try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         artworkRelativePath = try values.decodeIfPresent(String.self, forKey: .artworkRelativePath)
+        remoteTrackID = try values.decodeIfPresent(Int.self, forKey: .remoteTrackID)
     }
 }
 
@@ -299,6 +303,7 @@ private nonisolated enum FileStorage {
         artist: String,
         duration: TimeInterval,
         isFavorite: Bool,
+        remoteTrackID: Int?,
         artwork: DownloadedArtwork?,
         sourceURL: URL,
         rootURL: URL
@@ -334,7 +339,8 @@ private nonisolated enum FileStorage {
             artist: artist,
             duration: duration,
             isFavorite: isFavorite,
-            artworkRelativePath: artworkRelativePath
+            artworkRelativePath: artworkRelativePath,
+            remoteTrackID: remoteTrackID
         )
     }
 

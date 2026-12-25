@@ -62,22 +62,76 @@ struct LibraryITunesSearchView: View {
             } actions: {
                 Button("Повторить") { retry += 1 }
             }
-        case .results(let songs):
-            List(songs) { song in
-                HStack {
-                    TrackRowDetails(track: song.previewTrack)
-                    if model.addingID == song.id {
-                        ProgressView()
-                    } else if song.previewURL != nil {
-                        Button("Добавить") { add(song) }
-                            .buttonStyle(.borderless)
-                            .disabled(addition != nil)
-                    } else {
-                        Text("Нет превью").font(.caption)
+        case .results:
+            resultsContent
+        }
+    }
+
+    private var resultsContent: some View {
+        let songs = model.newSongs
+        return VStack(spacing: 0) {
+            newTracksHeader(count: songs.count)
+
+            if songs.isEmpty {
+                ContentUnavailableView {
+                    Label("Все найденные треки уже в библиотеке", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Скачанные треки можно найти в разделе «Библиотека».")
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                List(songs) { song in
+                    HStack {
+                        TrackRowDetails(track: song.previewTrack)
+                        rowAccessory(for: song)
                     }
                 }
+                .listStyle(.plain)
             }
-            .listStyle(.plain)
+        }
+    }
+
+    private func newTracksHeader(count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Новые треки")
+                .font(AppFonts.bodyEmphasized)
+                .foregroundStyle(AppColors.textPrimary)
+            Spacer(minLength: 8)
+            Text("Найдено новых: \(count)")
+                .font(AppFonts.caption)
+                .foregroundStyle(AppColors.textSecondary)
+        }
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private func rowAccessory(for song: RemoteTrack) -> some View {
+        switch model.rowState(for: song) {
+        case .adding:
+            ProgressView()
+        case .inLibrary:
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.circle.fill")
+                Text("В библиотеке")
+                    .lineLimit(1)
+            }
+            .font(AppFonts.caption.weight(.semibold))
+            .foregroundStyle(AppColors.accent)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(AppColors.accent.opacity(0.14), in: Capsule())
+            .fixedSize(horizontal: true, vertical: true)
+            .accessibilityLabel(Text("Уже в библиотеке"))
+        case .available:
+            Button("Добавить") { add(song) }
+                .buttonStyle(.borderless)
+                .disabled(addition != nil)
+        case .noPreview:
+            Text("Нет превью")
+                .font(.caption)
+                .foregroundStyle(AppColors.textSecondary)
         }
     }
 
@@ -87,7 +141,6 @@ struct LibraryITunesSearchView: View {
             defer { addition = nil }
             if await model.add(song) {
                 await onAdded()
-                if !Task.isCancelled { dismiss() }
             }
         }
     }

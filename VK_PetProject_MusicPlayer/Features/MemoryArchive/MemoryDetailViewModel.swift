@@ -223,16 +223,24 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
 
     /// Добавляет композицию iTunes в библиотеку треков: она появится в списке
     /// треков и станет доступна как локальная музыка других воспоминаний.
-    /// Дубликаты (название + исполнитель) пропускаем.
+    /// Трек с тем же iTunes ID или (для локальных/старых записей без ID)
+    /// с теми же названием и исполнителем повторно не добавляем.
     private func addRemoteTrackToLibrary(_ remote: RemoteTrack, fileURL: URL) async throws {
         localTracks = try await trackLibrary.fetch()
-        guard !localTracks.contains(where: { $0.title == remote.title && $0.artist == remote.artistName }) else { return }
+        let isDuplicate = localTracks.contains { track in
+            if let remoteTrackID = track.remoteTrackID {
+                return remoteTrackID == remote.id
+            }
+            return track.title == remote.title && track.artist == remote.artistName
+        }
+        guard !isDuplicate else { return }
         let track = Track(
             title: remote.title,
             artist: remote.artistName,
             duration: remote.duration,
             artworkColor: AppColors.artworkPlaceholder,
-            artworkURL: remote.artworkURL
+            artworkURL: remote.artworkURL,
+            remoteTrackID: remote.id
         )
         try await trackLibrary.addTrack(track, fileURL: fileURL)
         localTracks = try await trackLibrary.fetch()

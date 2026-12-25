@@ -10,6 +10,7 @@ import SwiftUI
 
 enum TrackArtwork: Hashable, Sendable {
     case remote(URL) // берем из API
+    case local(URL) // скачанная обложка в хранилище библиотеки
     case asset(String)    // из ассетов
     case placeholder(Color) // иконка + цвет
 }
@@ -31,6 +32,7 @@ struct Track: Identifiable, Equatable, Sendable {
         artworkColor: Color,
         artworkName: String? = nil,
         artworkURL: URL? = nil,
+        artworkFileURL: URL? = nil,
         isFavorite: Bool = false
     ) {
         self.id = id
@@ -40,7 +42,9 @@ struct Track: Identifiable, Equatable, Sendable {
         self.duration = duration
         self.artworkColor = artworkColor
         
-        if let url = artworkURL {
+        if let fileURL = artworkFileURL {
+            self.artwork = .local(fileURL)
+        } else if let url = artworkURL {
             self.artwork = .remote(url)
         } else if let name = artworkName {
             self.artwork = .asset(name)

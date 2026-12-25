@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 private enum Constants {
     static let artworkSize: CGFloat = 48
@@ -96,6 +97,15 @@ struct TrackRowDetails: View {
                     @unknown default:
                         placeholderView
                     }
+                }
+
+            case .local(let url):
+                if let image = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholderView
                 }
 
             case .asset(let name):

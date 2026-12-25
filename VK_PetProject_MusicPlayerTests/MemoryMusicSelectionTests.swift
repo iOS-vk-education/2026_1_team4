@@ -305,7 +305,11 @@ struct MemoryMusicSelectionTests {
         defer { try? FileManager.default.removeItem(at: rootURL) }
         let service = makeService()
         let memory = try await makeMemory(in: service)
-        let library = TrackLibraryService(rootURL: rootURL.appendingPathComponent("Library"))
+        let artworkDownloader = ArtworkDownloaderMock()
+        let library = TrackLibraryService(
+            rootURL: rootURL.appendingPathComponent("Library"),
+            artworkDownloader: artworkDownloader
+        )
         let model = makeViewModel(service: service, memoryID: memory.id, trackLibrary: library)
         await model.load()
         await model.selectITunesTrack(makeRemoteTrack())
@@ -317,6 +321,13 @@ struct MemoryMusicSelectionTests {
         #expect(reloaded?.music == .local(trackID: track.id))
         let file = try #require(library.fileURL(for: track.id))
         #expect(FileManager.default.fileExists(atPath: file.path))
+        let artworkURL = try #require(URL(string: "https://example.com/art.jpg"))
+        #expect(artworkDownloader.requestedURLs == [artworkURL])
+        guard case .local(let artworkFile) = track.artwork else {
+            Issue.record("Ожидалась локальная обложка, получено \(track.artwork)")
+            return
+        }
+        #expect(FileManager.default.fileExists(atPath: artworkFile.path))
     }
 
     @Test("Сбой записи манифеста сохраняет прежнюю музыку и удаляет новое превью")

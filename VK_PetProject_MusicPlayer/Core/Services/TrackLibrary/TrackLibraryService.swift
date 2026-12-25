@@ -8,6 +8,7 @@
 import Foundation
 import AVFoundation
 import CoreMedia
+import UIKit
 
 @MainActor
 final class TrackLibraryService: TrackLibraryServiceProtocol {
@@ -29,10 +30,12 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
     }
 
     private let rootURL: URL
+    private let artworkDownloader: any ArtworkDownloading
     private var records: [StoredTrack] = []
 
-    init(rootURL: URL) {
+    init(rootURL: URL, artworkDownloader: any ArtworkDownloading = URLSessionArtworkDownloader()) {
         self.rootURL = rootURL
+        self.artworkDownloader = artworkDownloader
     }
 
     func fetch() async throws -> [Track] {
@@ -73,6 +76,9 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
     }
 
     func addTrack(_ track: Track, fileURL: URL) async throws {
+        // Обложка скачивается отдельно: её отсутствие не должно отменять импорт аудио.
+        let artwork = try await downloadedArtwork(for: track)
+        let rootURL = self.rootURL
         let record: StoredTrack
         do {
             record = try await Task.detached {
@@ -82,10 +88,13 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
                     artist: track.artist,
                     duration: track.duration,
                     isFavorite: track.isFavorite,
+                    artwork: artwork,
                     sourceURL: fileURL,
-                    rootURL: self.rootURL
+                    rootURL: rootURL
                 )
             }.value
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
             throw ServiceError.importFailed
         }
@@ -93,7 +102,11 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         do {
             records = try FileStorage.adding([record], rootURL: rootURL)
         } catch {
-            try? await FileStorage.removeFiles([record.relativePath], rootURL: rootURL)
+            var createdPaths = [record.relativePath]
+            if let artworkPath = record.artworkRelativePath {
+                createdPaths.append(artworkPath)
+            }
+            try? await FileStorage.removeFiles(createdPaths, rootURL: rootURL)
             throw ServiceError.importFailed
         }
     }
@@ -121,18 +134,48 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
     }
 
     private func makeTrack(from record: StoredTrack) -> Track {
-        Track(
+        let artworkFileURL = record.artworkRelativePath
+            .map { rootURL.appendingPathComponent($0) }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+        return Track(
             id: record.id,
             title: record.title,
             artist: record.artist,
             duration: record.duration,
             artworkColor: AppColors.artworkPlaceholder,
+            artworkFileURL: artworkFileURL,
             isFavorite: record.isFavorite
         )
+    }
+
+    /// Скачивает и проверяет удалённую обложку. Любая сетевая ошибка или
+    /// некорректные данные дают nil — трек добавится с плейсхолдером.
+    private func downloadedArtwork(for track: Track) async throws -> DownloadedArtwork? {
+        guard case .remote(let sourceURL) = track.artwork else { return nil }
+        let data: Data
+        do {
+            data = try await artworkDownloader.download(from: sourceURL)
+        } catch {
+            if Task.isCancelled || error is CancellationError {
+                throw CancellationError()
+            }
+            return nil
+        }
+        guard !Task.isCancelled else { throw CancellationError() }
+        guard !data.isEmpty, UIImage(data: data) != nil else { return nil }
+
+        let fileExtension = sourceURL.pathExtension.lowercased().filter { $0.isLetter || $0.isNumber }
+        return DownloadedArtwork(data: data, fileExtension: fileExtension.isEmpty ? "jpg" : fileExtension)
     }
 }
 
 // MARK: - Запись манифеста
+
+/// Скачанные данные обложки и расширение для файла в хранилище библиотеки.
+private nonisolated struct DownloadedArtwork: Sendable {
+    let data: Data
+    let fileExtension: String
+}
 
 private nonisolated struct StoredTrack: Codable, Sendable {
     let id: UUID
@@ -141,6 +184,7 @@ private nonisolated struct StoredTrack: Codable, Sendable {
     let artist: String
     let duration: TimeInterval
     var isFavorite = false
+    var artworkRelativePath: String? = nil
 }
 
 extension StoredTrack {
@@ -152,6 +196,7 @@ extension StoredTrack {
         artist = try values.decode(String.self, forKey: .artist)
         duration = try values.decode(TimeInterval.self, forKey: .duration)
         isFavorite = try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        artworkRelativePath = try values.decodeIfPresent(String.self, forKey: .artworkRelativePath)
     }
 }
 
@@ -160,6 +205,7 @@ extension StoredTrack {
 private nonisolated enum FileStorage {
     static let manifestName = "library.json"
     static let audioDirectoryName = "Audio"
+    static let artworkDirectoryName = "Artwork"
     static let fallbackExtension = "m4a"
     static let unknownArtist = "Неизвестный исполнитель"
 
@@ -207,7 +253,14 @@ private nonisolated enum FileStorage {
             let removed = current.filter { ids.contains($0.id) }
             let remaining = current.filter { !ids.contains($0.id) }
             try writeManifest(remaining, rootURL: rootURL)
-            return (remaining, removed.map(\.relativePath))
+            let removedPaths = removed.flatMap { record -> [String] in
+                var paths = [record.relativePath]
+                if let artworkPath = record.artworkRelativePath, !artworkPath.isEmpty {
+                    paths.append(artworkPath)
+                }
+                return paths
+            }
+            return (remaining, removedPaths)
         }
     }
 
@@ -240,7 +293,16 @@ private nonisolated enum FileStorage {
 
     /// Копирует готовый аудиофайл и возвращает запись манифеста с заданными метаданными.
     @concurrent
-    static func addTrack(id: UUID, title: String, artist: String, duration: TimeInterval, isFavorite: Bool, sourceURL: URL, rootURL: URL) async throws -> StoredTrack {
+    static func addTrack(
+        id: UUID,
+        title: String,
+        artist: String,
+        duration: TimeInterval,
+        isFavorite: Bool,
+        artwork: DownloadedArtwork?,
+        sourceURL: URL,
+        rootURL: URL
+    ) async throws -> StoredTrack {
         let audioDirectory = rootURL.appendingPathComponent(audioDirectoryName, isDirectory: true)
         try FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
 
@@ -249,13 +311,30 @@ private nonisolated enum FileStorage {
         let destinationURL = rootURL.appendingPathComponent(relativePath)
         try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
 
+        var artworkRelativePath: String?
+        if let artwork {
+            let artworkDirectory = rootURL.appendingPathComponent(artworkDirectoryName, isDirectory: true)
+            let artworkPath = "\(artworkDirectoryName)/\(id.uuidString).\(artwork.fileExtension)"
+            let artworkURL = rootURL.appendingPathComponent(artworkPath)
+            do {
+                try FileManager.default.createDirectory(at: artworkDirectory, withIntermediateDirectories: true)
+                try artwork.data.write(to: artworkURL, options: .atomic)
+                artworkRelativePath = artworkPath
+            } catch {
+                // Без обложки трек остаётся полноценным: покажем плейсхолдер.
+                try? FileManager.default.removeItem(at: artworkURL)
+                artworkRelativePath = nil
+            }
+        }
+
         return StoredTrack(
             id: id,
             relativePath: relativePath,
             title: title,
             artist: artist,
             duration: duration,
-            isFavorite: isFavorite
+            isFavorite: isFavorite,
+            artworkRelativePath: artworkRelativePath
         )
     }
 

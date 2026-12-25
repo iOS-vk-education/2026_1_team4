@@ -32,12 +32,16 @@ private enum Constants {
     static let spacing: CGFloat = 12
     static let deletionAnimationDuration: Double = 0.25
     static let selectionAnimationDuration: Double = 0.25
+    static let playerAnimationDuration: Double = 0.24
+    static let rowHighlightRadius: CGFloat = 12
+    static let rowHighlightOpacity: Double = 0.18
     /// Пауза, за которую строка успевает свернуть свайп до показа системного alert.
     static let swipeCollapseDelay: Duration = .milliseconds(350)
 }
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
     @ObservedObject var viewModel: VM
+    let player: AudioPreviewPlayer
     let onPreviewTrack: (Track) -> Void
     var favoritesOnly = false
     @State private var isDeleteAlertPresented = false
@@ -63,6 +67,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             } message: {
                 Text(viewModel.importErrorMessage ?? "")
             }
+            .onDisappear { player.stop() }
     }
 
     private var navigationTitle: String {
@@ -162,20 +167,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     private func tracksList(_ tracks: [Track]) -> some View {
         List(tracks) { track in
-            TrackRowView(
-                track: track,
-                isSelected: viewModel.selectedTrackIDs.contains(track.id) || viewModel.selectedTrack?.id == track.id,
-                onTap: { didTapTrack(track) },
-                onFavorite: {
-                    Task {
-                        await viewModel.toggleFavorite(for: track)
-                        if favoritesOnly, viewModel.selectedTrackIDs.contains(track.id),
-                           !viewModel.state.favorites.contains(where: { $0.id == track.id }) {
-                            viewModel.toggleSelection(for: track)
-                        }
-                    }
-                }
-            )
+            trackRow(track)
             .listRowBackground(AppColors.surface)
             .listRowSeparatorTint(AppColors.separator)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -192,7 +184,37 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         .animation(.easeInOut(duration: Constants.deletionAnimationDuration), value: tracks)
     }
 
+    private func trackRow(_ track: Track) -> some View {
+        let isActive = player.activeTrackID == track.id
+        let isHighlighted = viewModel.selectedTrackIDs.contains(track.id) || isActive
+
+        return VStack(spacing: 0) {
+            TrackRowView(
+                track: track,
+                isSelected: isHighlighted,
+                onTap: { didTapTrack(track) },
+                onFavorite: { toggleFavorite(track) },
+                showsHighlight: false
+            )
+
+            if isActive {
+                InlineTrackPlayerView(player: player)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Constants.rowHighlightRadius))
+        .background {
+            RoundedRectangle(cornerRadius: Constants.rowHighlightRadius)
+                .fill(AppColors.accent.opacity(isHighlighted ? Constants.rowHighlightOpacity : 0))
+        }
+        .animation(playerAnimation, value: isActive)
+    }
+
     // MARK: - Действия
+
+    private var playerAnimation: Animation {
+        .easeInOut(duration: Constants.playerAnimationDuration)
+    }
 
     private func didTapTrack(_ track: Track) {
         guard !viewModel.isSelectionMode else {
@@ -201,8 +223,25 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             }
             return
         }
-        viewModel.didSelectTrack(track)
-        onPreviewTrack(track)
+        withAnimation(playerAnimation) {
+            onPreviewTrack(track)
+        }
+    }
+
+    private func toggleFavorite(_ track: Track) {
+        Task {
+            await viewModel.toggleFavorite(for: track)
+            guard favoritesOnly else { return }
+            let isStillFavorite = viewModel.state.favorites.contains(where: { $0.id == track.id })
+            if viewModel.selectedTrackIDs.contains(track.id), !isStillFavorite {
+                viewModel.toggleSelection(for: track)
+            }
+            if player.activeTrackID == track.id, !isStillFavorite {
+                withAnimation(playerAnimation) {
+                    player.stop()
+                }
+            }
+        }
     }
 
     private func requestDeletion(of track: Track, afterSwipe: Bool) {
@@ -221,6 +260,12 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     }
 
     private func confirmDeletion() {
+        if let activeTrackID = player.activeTrackID,
+           viewModel.selectedTrackIDs.contains(activeTrackID) {
+            withAnimation(playerAnimation) {
+                player.stop()
+            }
+        }
         Task { await viewModel.confirmDeletion() }
     }
 }
@@ -228,13 +273,13 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 // MARK: - Превью
 
 #Preview("Список") {
-    TrackListView(viewModel: TrackListViewModelMock(), onPreviewTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }
 
 #Preview("Загрузка") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .loading), onPreviewTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(state: .loading), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }
 
 #Preview("Пусто") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .empty), onPreviewTrack: { _ in })
+    TrackListView(viewModel: TrackListViewModelMock(state: .empty), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }

@@ -7,6 +7,7 @@ enum LibrarySection: Hashable {
 
 struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
     @ObservedObject var viewModel: TrackListViewModel<Service>
+    let player: AudioPreviewPlayer
     let network: any NetworkServiceProtocol
     let downloader: any MusicPreviewDownloading
     let onPreviewTrack: (Track) -> Void
@@ -32,6 +33,7 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
                 } else {
                     TrackListView(
                         viewModel: viewModel,
+                        player: player,
                         onPreviewTrack: onPreviewTrack,
                         favoritesOnly: viewModel.section == .favorites
                     )

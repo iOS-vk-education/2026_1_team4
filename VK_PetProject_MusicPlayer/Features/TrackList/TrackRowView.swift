@@ -26,6 +26,8 @@ struct TrackRowView: View {
     let isSelected: Bool
     let onTap: () -> Void
     let onFavorite: () -> Void
+    /// Ложный для строки, которая сама рисует общий фон вместе с inline-плеером.
+    var showsHighlight = true
 
     var body: some View {
         HStack(spacing: Constants.spacing) {
@@ -48,7 +50,7 @@ struct TrackRowView: View {
         .padding(.vertical, Constants.verticalPadding)
         .background {
             RoundedRectangle(cornerRadius: Constants.highlightRadius)
-                .fill(AppColors.accent.opacity(isSelected ? Constants.highlightOpacity : 0))
+                .fill(AppColors.accent.opacity(showsHighlight && isSelected ? Constants.highlightOpacity : 0))
         }
     }
 

@@ -54,6 +54,7 @@ struct MainTabView<LibraryService: TrackLibraryServiceProtocol>: View {
         case .library:
             LibraryView(
                 viewModel: trackListViewModel,
+                player: previewPlayer,
                 network: itunesNetwork,
                 downloader: audioDownloader,
                 onPreviewTrack: preview

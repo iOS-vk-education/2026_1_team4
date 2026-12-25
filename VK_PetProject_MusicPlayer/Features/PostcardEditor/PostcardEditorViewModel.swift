@@ -56,10 +56,16 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     }
 
     var renderState: PostcardRenderState {
+        makeRenderState(photo: photoImage)
+    }
+
+    /// Состояние холста с переданным кадром. Экспорт видео рисует сцены
+    /// с собственными фотографиями, не меняя выбранное фото в редакторе.
+    private func makeRenderState(photo: UIImage?) -> PostcardRenderState {
         PostcardRenderState(
             template: template,
             aspectRatio: aspectRatio,
-            photo: photoImage,
+            photo: photo,
             title: title,
             caption: caption,
             dateText: Self.dateFormatter.string(from: eventDate ?? Date()),
@@ -266,12 +272,13 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
 
     func selectPhoto(_ item: MemoryMediaItem?) async {
         photoItem = item
-        guard let item else {
-            photoImage = nil
-            return
-        }
+        photoImage = item.flatMap { loadPhotoImage(for: $0) }
+    }
+
+    /// Уменьшенная копия фотографии из архива для предпросмотра или кадра видео.
+    private func loadPhotoImage(for item: MemoryMediaItem) -> UIImage? {
         let fileURL = archiveService.rootURL.appendingPathComponent(item.relativePath)
-        photoImage = Self.downsampledImage(at: fileURL)
+        return Self.downsampledImage(at: fileURL)
     }
 
     func photoFileURL(_ item: MemoryMediaItem) -> URL {
@@ -320,7 +327,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 withIntermediateDirectories: true
             )
             try data.write(to: destination, options: .atomic)
-            try await saveExport(memory, path: relativePath, photoID: photoItem?.id)
+            try await saveExport(memoryID: memory.id, path: relativePath, photoID: photoItem?.id)
             exportedFileRelativePath = relativePath
             generatedVideoFileURL = nil
             generatedVideoRelativePath = nil
@@ -342,16 +349,11 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         }
         guard !isGeneratingVideo, !isExporting else { return }
         let selectedPhoto = photoItem
-        let selectedImage = photoImage
         errorMessage = nil
         generatedVideoRelativePath = nil
         generatedVideoFileURL = nil
         isGeneratingVideo = true
-        defer {
-            photoItem = selectedPhoto
-            photoImage = selectedImage
-            isGeneratingVideo = false
-        }
+        defer { isGeneratingVideo = false }
 
         do {
             let musicFileURL = await resolveMusicFileURL(memory.music)
@@ -363,18 +365,20 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             var scenes: [VideoScene] = []
             for item in items {
                 var clip: VideoScene.Clip?
+                let framePhoto: UIImage?
                 if let item, videoIDs.contains(item.id) {
-                    photoImage = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+                    let placeholder = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
                         UIColor.black.setFill()
                         context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
                     }
+                    framePhoto = placeholder
                     clip = VideoScene.Clip(url: photoFileURL(item), item: item,
-                                           frame: PostcardCanvas.clipFrame(for: renderState),
+                                           frame: PostcardCanvas.clipFrame(for: makeRenderState(photo: placeholder)),
                                            rotation: template.photoRotationDegrees)
                 } else {
-                    await selectPhoto(item)
+                    framePhoto = item.flatMap { loadPhotoImage(for: $0) }
                 }
-                let data = try rendering.render(state: renderState)
+                let data = try rendering.render(state: makeRenderState(photo: framePhoto))
                 guard let image = UIImage(data: data) else { throw PostcardExportError.renderingFailed }
                 scenes.append(VideoScene(background: image, clip: clip))
             }
@@ -390,7 +394,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             defer { if !completed { try? FileManager.default.removeItem(at: outputURL) } }
             try await videoComposer.composeTimeline(scenes, music: musicFileURL, output: outputURL)
 
-            try await saveExport(memory, path: relativePath, photoID: selectedPhoto?.id)
+            try await saveExport(memoryID: memory.id, path: relativePath, photoID: selectedPhoto?.id)
             completed = true
             exportedFileRelativePath = nil
             generatedVideoRelativePath = relativePath
@@ -476,24 +480,38 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         )
     }
 
-    private func saveExport(_ original: Memory, path: String, photoID: UUID?) async throws {
-        var updated = original
-        updated.templateID = template.id
-        updated.title = title
-        updated.details = caption
-        updated.eventDate = eventDate
-        updated.exportedFile = path
-        updated.postcardSettings = settings(photoID: photoID)
+    /// Сохраняет поля открытки в актуальной записи архива: фото, видео и музыка,
+    /// появившиеся после открытия редактора, не перезаписываются старой копией.
+    private func saveExport(memoryID: Memory.ID, path: String, photoID: UUID?) async throws {
+        let update = PostcardUpdate(
+            templateID: template.id,
+            title: title,
+            details: caption,
+            eventDate: eventDate,
+            exportedFile: path,
+            postcardSettings: settings(photoID: photoID)
+        )
         do {
-            try await archiveService.save(updated)
+            let result = try await archiveService.updatePostcard(id: memoryID, with: update)
+            memory = result.memory
+            // Удаляем предыдущий результат только после успешной записи манифеста.
+            if let previous = result.replacedExport, previous != path {
+                removeExportFile(at: previous)
+            }
         } catch {
             try? FileManager.default.removeItem(at: archiveService.rootURL.appendingPathComponent(path))
             throw error
         }
-        memory = updated
-        // Удаляем предыдущий результат только после успешной записи манифеста.
-        if let previous = original.shareURL(in: archiveService.rootURL) {
-            try? FileManager.default.removeItem(at: previous)
+    }
+
+    /// Удаляет прежний экспорт, только если путь ведёт к обычному файлу внутри хранилища.
+    private func removeExportFile(at relativePath: String) {
+        let root = archiveService.rootURL.resolvingSymlinksInPath()
+        let url = root.appendingPathComponent(relativePath).resolvingSymlinksInPath()
+        guard url.path.hasPrefix(root.path + "/"),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
+            return
         }
+        try? FileManager.default.removeItem(at: url)
     }
 }

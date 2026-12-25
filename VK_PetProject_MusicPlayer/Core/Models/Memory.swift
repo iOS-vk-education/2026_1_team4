@@ -165,6 +165,24 @@ nonisolated struct PostcardSettings: Codable, Hashable, Sendable {
     var texture: PostcardTexture?
 }
 
+/// Поля открытки, которые редактор сохраняет в уже существующей записи.
+/// Медиа, музыка, видео и порядок кадров при таком обновлении не затрагиваются.
+nonisolated struct PostcardUpdate: Equatable, Sendable {
+    var templateID: String?
+    var title: String
+    var details: String
+    var eventDate: Date?
+    var exportedFile: String
+    var postcardSettings: PostcardSettings?
+}
+
+/// Итог атомарного обновления полей открытки в архиве.
+nonisolated struct PostcardUpdateResult: Equatable, Sendable {
+    let memory: Memory
+    /// Относительный путь прежнего экспорта, который заменила новая запись.
+    let replacedExport: String?
+}
+
 extension Memory {
     nonisolated enum GenerationState: Hashable, Sendable {
         case draft, ready

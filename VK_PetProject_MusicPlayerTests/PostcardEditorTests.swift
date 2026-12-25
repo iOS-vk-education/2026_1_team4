@@ -8,6 +8,7 @@
 import Foundation
 import Testing
 import SwiftUI
+import UIKit
 @testable import VK_PetProject_MusicPlayer
 
 // MARK: - Шаблоны и холст
@@ -279,12 +280,61 @@ struct PostcardEditorViewModelTests {
         #expect(saved?.exportedFile == nil)
     }
 
+    @Test("экспорт PNG сохраняет фото, загруженные в архив после открытия редактора")
+    func exportPreservesPhotosAddedAfterLoad() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let memory = Memory(title: "Черновик", kind: .postcard)
+        try await service.save(memory)
+
+        // Редактор открыт и держит копию воспоминания без фото.
+        let rendering = PostcardRenderingMock()
+        let viewModel = makeViewModel(memory: memory, rootURL: rootURL, rendering: rendering)
+        await viewModel.load()
+
+        // Пока редактор открыт, медиа загрузилось и записалось в актуальный архив.
+        let sourceURL = rootURL.appendingPathComponent("source-photo.png")
+        try makePixelImage().write(to: sourceURL)
+        let imported = try await service.addMedia(
+            memoryID: memory.id,
+            files: [MediaImportFile(sourceURL: sourceURL, suggestedFilename: "photo.png", isVideo: false)]
+        )
+        let photos = imported.photos
+        #expect(photos.count == 1)
+        #expect(viewModel.memory?.photos.isEmpty == true)
+
+        viewModel.titleChanged("С фото")
+        viewModel.captionChanged("Подпись")
+        await viewModel.exportPostcard()
+
+        #expect(viewModel.errorMessage == nil)
+        let exportedPath = try #require(viewModel.exportedFileRelativePath)
+        let saved = try #require(try await service.memory(id: memory.id))
+        #expect(saved.photos == photos)
+        #expect(saved.exportedFile == exportedPath)
+        #expect(saved.title == "С фото")
+        #expect(saved.details == "Подпись")
+        #expect(saved.templateID == viewModel.template.id)
+        #expect(viewModel.memory?.photos == photos)
+        #expect(FileManager.default.fileExists(atPath: rootURL.appendingPathComponent(exportedPath).path))
+    }
+
     // MARK: - Видео-открытка
 
     private func makePixelImage() -> Data {
         Data(
             base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
         )!
+    }
+
+    private func makeSolidImage(_ color: UIColor) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }.pngData()!
     }
 
     @Test("generateVideo собирает сцену на каждое фото и сохраняет mp4")
@@ -337,6 +387,58 @@ struct PostcardEditorViewModelTests {
         #expect(viewModel.generatedVideoFileURL != nil)
         #expect(viewModel.isGeneratingVideo == false)
         #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test("генерация видео загружает кадры отдельно и не меняет выбранное фото в редакторе")
+    func videoGenerationKeepsSelectedPhoto() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let first = MemoryMediaItem(relativePath: "Media/first.png")
+        let second = MemoryMediaItem(relativePath: "Media/second.png")
+        try makeSolidImage(.red).write(to: rootURL.appendingPathComponent(first.relativePath))
+        try makeSolidImage(.blue).write(to: rootURL.appendingPathComponent(second.relativePath))
+        let memory = Memory(title: "Два фото", photos: [first, second], kind: .postcard)
+        try await service.save(memory)
+
+        let rendering = PostcardRenderingMock()
+        let composer = VideoComposerMock()
+        let editor = makeViewModel(
+            memory: memory, rootURL: rootURL, rendering: rendering, videoComposer: composer
+        )
+        await editor.load()
+        #expect(editor.photoItem?.id == first.id)
+        let selectedImage = try #require(editor.photoImage)
+
+        var observedSelections: [UUID?] = []
+        rendering.onRender = { state in
+            observedSelections.append(editor.photoItem?.id)
+            #expect(state.photo != nil)
+        }
+        await editor.generateVideo()
+
+        #expect(editor.errorMessage == nil)
+        #expect(composer.calls.count == 1)
+        #expect(rendering.renderCallCount == 2)
+        // Во время рендера обеих сцен в редакторе по-прежнему выбрано первое фото.
+        #expect(observedSelections == [first.id, first.id])
+        let frameImages = rendering.states.compactMap(\.photo)
+        #expect(frameImages.count == 2)
+        // Кадры загружены отдельными экземплярами: первый совпадает с выбранным фото,
+        // второй — другое изображение из второго файла.
+        #expect(frameImages[0].pngData() == selectedImage.pngData())
+        #expect(frameImages[1].pngData() != selectedImage.pngData())
+        #expect(editor.photoItem?.id == first.id)
+        #expect(editor.photoImage === selectedImage)
+
+        // Последующий экспорт PNG рисует и сохраняет именно выбранное первое фото.
+        rendering.onRender = nil
+        await editor.exportPostcard()
+        #expect(editor.errorMessage == nil)
+        #expect(rendering.lastState?.photo === selectedImage)
+        let saved = try #require(try await service.memory(id: memory.id))
+        #expect(saved.postcardSettings?.photoID == first.id)
+        #expect(saved.photos == [first, second])
     }
 
     @Test func failedRegenerationPreservesPreviousExport() async throws {

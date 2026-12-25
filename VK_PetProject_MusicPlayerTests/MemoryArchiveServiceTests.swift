@@ -113,6 +113,82 @@ struct MemoryArchiveServiceTests {
         #expect(memories == [memory])
     }
 
+    // MARK: - Обновление открытки
+
+    @Test("обновление открытки меняет только её поля, сохраняя актуальные медиа и музыку")
+    func updatePostcardKeepMediaAndMusic() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let photo = MemoryMediaItem(relativePath: "Media/\(UUID().uuidString)/photo.jpg")
+        let clip = MemoryMediaItem(relativePath: "Media/\(UUID().uuidString)/clip.mov", duration: 8)
+        let other = Memory(title: "Другое воспоминание", kind: .postcard)
+        var memory = Memory(
+            title: "Черновик",
+            details: "Старая подпись",
+            eventDate: Date(timeIntervalSince1970: 1_750_000_000),
+            photos: [photo],
+            videos: [clip],
+            music: .local(trackID: UUID()),
+            kind: .postcard,
+            templateID: "polaroid",
+            exportedFile: "Export/old.png",
+            textLayers: [MemoryTextLayer(text: "Лето")]
+        )
+        memory.postcardSettings = PostcardSettings(
+            aspectRatio: .square, font: .system, placement: .bottom, color: .dark,
+            photoID: photo.id, texture: nil
+        )
+        try await service.save(memory)
+        try await service.save(other)
+
+        let newDate = Date(timeIntervalSince1970: 1_760_000_000)
+        let newSettings = PostcardSettings(
+            aspectRatio: .portrait, font: .serif, placement: .top, color: .blue,
+            photoID: photo.id, texture: .stripes
+        )
+        let update = PostcardUpdate(
+            templateID: "retro",
+            title: "Готово",
+            details: "Новая подпись",
+            eventDate: newDate,
+            exportedFile: "Export/new.png",
+            postcardSettings: newSettings
+        )
+
+        let result = try await service.updatePostcard(id: memory.id, with: update)
+
+        var expected = memory
+        expected.templateID = "retro"
+        expected.title = "Готово"
+        expected.details = "Новая подпись"
+        expected.eventDate = newDate
+        expected.exportedFile = "Export/new.png"
+        expected.postcardSettings = newSettings
+        #expect(result == PostcardUpdateResult(memory: expected, replacedExport: "Export/old.png"))
+        // Фото, видео, музыка, текстовые слои и соседние записи остались нетронутыми.
+        #expect(expected.photos == [photo])
+        #expect(expected.videos == [clip])
+        #expect(expected.music != nil)
+        #expect(try await service.fetch() == [expected, other])
+    }
+
+    @Test("обновление открытки у отсутствующего воспоминания не создаёт новую запись")
+    func updatePostcardUnknownMemoryThrows() async throws {
+        let rootURL = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        let service = MemoryArchiveService(rootURL: rootURL)
+        let update = PostcardUpdate(
+            templateID: "polaroid", title: "Новое", details: "", eventDate: nil,
+            exportedFile: "Export/new.png", postcardSettings: nil
+        )
+
+        await #expect(throws: MemoryArchiveService.ServiceError.self) {
+            _ = try await service.updatePostcard(id: UUID(), with: update)
+        }
+        #expect(try await service.fetch().isEmpty)
+    }
+
     // MARK: - Удаление
 
     @Test("удаление убирает воспоминание и связанные файлы, чужие файлы не трогает")

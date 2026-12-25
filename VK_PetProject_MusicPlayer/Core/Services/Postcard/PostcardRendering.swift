@@ -76,10 +76,16 @@ final class PostcardRenderingMock: PostcardRendering {
 
     private(set) var renderCallCount = 0
     private(set) var lastState: PostcardRenderState?
+    /// Все состояния, переданные в рендер, в порядке вызовов.
+    private(set) var states: [PostcardRenderState] = []
+    /// Наблюдатель за состоянием на момент каждого рендера (например, для проверки выбора фото).
+    var onRender: ((PostcardRenderState) -> Void)?
 
     func render(state: PostcardRenderState) throws -> Data {
         renderCallCount += 1
         lastState = state
+        states.append(state)
+        onRender?(state)
         if let error {
             throw error
         }

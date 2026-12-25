@@ -30,6 +30,7 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
 
     private(set) var fetchCallCount = 0
     private(set) var saveCallCount = 0
+    private(set) var updatePostcardCallCount = 0
     private(set) var deleteCallCount = 0
     private(set) var addMediaCallCount = 0
     private(set) var removeMediaCallCount = 0
@@ -62,6 +63,26 @@ final class MemoryArchiveServiceMock: MemoryArchiveServiceProtocol {
         } else {
             memories.append(memory)
         }
+    }
+
+    func updatePostcard(id: Memory.ID, with update: PostcardUpdate) async throws -> PostcardUpdateResult {
+        updatePostcardCallCount += 1
+        if let error { throw error }
+        guard let index = memories.firstIndex(where: { $0.id == id }) else {
+            throw ServiceError.unknown
+        }
+
+        let previousExport = memories[index].exportedFile
+        memories[index].templateID = update.templateID
+        memories[index].title = update.title
+        memories[index].details = update.details
+        memories[index].eventDate = update.eventDate
+        memories[index].exportedFile = update.exportedFile
+        memories[index].postcardSettings = update.postcardSettings
+        let replacedExport = previousExport.flatMap { path in
+            path.isEmpty || path == update.exportedFile ? nil : path
+        }
+        return PostcardUpdateResult(memory: memories[index], replacedExport: replacedExport)
     }
 
     func delete(id: Memory.ID) async throws {

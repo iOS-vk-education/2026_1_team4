@@ -23,6 +23,11 @@ protocol MemoryArchiveServiceProtocol {
     /// Создаёт новое воспоминание или обновляет существующее (по идентификатору).
     func save(_ memory: Memory) async throws
 
+    /// Атомарно обновляет у актуальной записи только поля открытки.
+    /// Медиа, музыка, видео и порядок кадров остаются такими, какие сейчас в хранилище.
+    /// - Returns: обновлённое воспоминание и путь заменённого экспорта, если он был.
+    func updatePostcard(id: Memory.ID, with update: PostcardUpdate) async throws -> PostcardUpdateResult
+
     /// Удаляет воспоминание из манифеста и его связанные файлы (медиа и экспорт).
     func delete(id: Memory.ID) async throws
 

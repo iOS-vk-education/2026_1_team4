@@ -69,6 +69,22 @@ final class MemoryArchiveService: MemoryArchiveServiceProtocol {
         }
     }
 
+    func updatePostcard(id: Memory.ID, with update: PostcardUpdate) async throws -> PostcardUpdateResult {
+        let rootURL = self.rootURL
+        do {
+            return try await Task.detached {
+                try FileStorage.updatingPostcard(id: id, update: update, rootURL: rootURL)
+            }.value
+        } catch is DecodingError {
+            // Манифест повреждён: не перезаписываем его, иначе потеряем уже сохранённые воспоминания.
+            throw ServiceError.manifestCorrupted
+        } catch let error as ServiceError {
+            throw error
+        } catch {
+            throw ServiceError.saveFailed
+        }
+    }
+
     func delete(id: Memory.ID) async throws {
         let rootURL = self.rootURL
         let relatedPaths: [String]
@@ -160,6 +176,31 @@ private nonisolated enum FileStorage {
                 current.append(memory)
             }
             try writeManifest(current, rootURL: rootURL)
+        }
+    }
+
+    /// Обновляет только поля открытки в актуальной записи: медиа, музыка и порядок кадров
+    /// остаются из манифеста, даже если редактор открыт со старой копией воспоминания.
+    static func updatingPostcard(id: Memory.ID, update: PostcardUpdate, rootURL: URL) throws -> PostcardUpdateResult {
+        try manifestLock.withLock {
+            var current = try readManifest(rootURL: rootURL)
+            guard let index = current.firstIndex(where: { $0.id == id }) else {
+                throw MemoryArchiveService.ServiceError.memoryNotFound
+            }
+
+            let previousExport = current[index].exportedFile
+            current[index].templateID = update.templateID
+            current[index].title = update.title
+            current[index].details = update.details
+            current[index].eventDate = update.eventDate
+            current[index].exportedFile = update.exportedFile
+            current[index].postcardSettings = update.postcardSettings
+            try writeManifest(current, rootURL: rootURL)
+
+            let replacedExport = previousExport.flatMap { path in
+                path.isEmpty || path == update.exportedFile ? nil : path
+            }
+            return PostcardUpdateResult(memory: current[index], replacedExport: replacedExport)
         }
     }
 

@@ -5,6 +5,24 @@ import UIKit
 
 @MainActor
 struct VideoPostcardTests {
+    @Test("Запись двух сцен сохраняет полную длительность последней сцены")
+    func twoSilentScenes() async throws {
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).mp4")
+        defer { try? FileManager.default.removeItem(at: output) }
+        let size = CGSize(width: 128, height: 128)
+        let images = [UIColor.red, .blue].map { color in
+            UIGraphicsImageRenderer(size: size).image { context in
+                color.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
+        }
+        try await AVFoundationVideoComposer.writeSilentVideo(
+            frames: images, size: size, secondsPerScene: 1, to: output
+        )
+        let duration = try await AVURLAsset(url: output).load(.duration)
+        #expect(abs(duration.seconds - 2) < 0.001)
+    }
+
     private func render(music: URL?, to output: URL) async throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { context in
             UIColor.blue.setFill()

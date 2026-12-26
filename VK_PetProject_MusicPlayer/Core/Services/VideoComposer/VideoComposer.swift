@@ -107,20 +107,11 @@ final class AVFoundationVideoComposer: VideoComposer {
                 AVVideoHeightKey: Int(size.height),
             ]
         )
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
-                kCVPixelBufferWidthKey as String: Int(size.width),
-                kCVPixelBufferHeightKey as String: Int(size.height),
-            ]
-        )
-        writer.add(input)
-
-        guard writer.startWriting() else {
-            throw VideoComposerError.writerFailed(
-                writer.error?.localizedDescription ?? "неизвестная ошибка"
-            )
+        let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
+        do {
+            try writer.start()
+        } catch {
+            throw VideoComposerError.writerFailed(error.localizedDescription)
         }
         writer.startSession(atSourceTime: .zero)
 
@@ -131,22 +122,21 @@ final class AVFoundationVideoComposer: VideoComposer {
             guard let buffer = Self.pixelBuffer(from: image, size: size) else {
                 throw VideoComposerError.writerFailed("не удалось создать буфер кадра")
             }
+            let frame = CVReadOnlyPixelBuffer(unsafeBuffer: buffer)
             for _ in 0..<framesPerScene {
-                while !input.isReadyForMoreMediaData {
-                    guard writer.status == .writing else {
-                        throw VideoComposerError.writerFailed(writer.error?.localizedDescription ?? "запись прервана")
-                    }
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-                guard adaptor.append(buffer, withPresentationTime: CMTime(value: frameIndex, timescale: Self.framesPerSecond)) else {
-                    throw VideoComposerError.writerFailed(writer.error?.localizedDescription ?? "ошибка записи кадра")
+                try Task.checkCancellation()
+                let time = CMTime(value: frameIndex, timescale: Self.framesPerSecond)
+                do {
+                    try await receiver.append(frame, with: time)
+                } catch {
+                    throw VideoComposerError.writerFailed(error.localizedDescription)
                 }
                 frameIndex += 1
             }
         }
 
         writer.endSession(atSourceTime: CMTime(value: frameIndex, timescale: Self.framesPerSecond))
-        input.markAsFinished()
+        receiver.finish()
         await writer.finishWriting()
 
         guard writer.status == .completed else {
@@ -236,11 +226,10 @@ final class AVFoundationVideoComposer: VideoComposer {
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
             throw VideoComposerError.exportFailed("сессия экспорта недоступна")
         }
-        session.outputURL = outputURL
-        session.outputFileType = .mp4
-        await session.export()
-        guard session.status == .completed else {
-            throw VideoComposerError.exportFailed(session.error?.localizedDescription ?? "экспорт прерван")
+        do {
+            try await session.export(to: outputURL, as: .mp4)
+        } catch {
+            throw VideoComposerError.exportFailed(error.localizedDescription)
         }
     }
 }

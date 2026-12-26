@@ -90,14 +90,14 @@ struct MemoryArchiveServiceMediaTests {
         #expect(!FileManager.default.fileExists(atPath: mediaDirectory.path))
     }
 
-    @Test("addMedia при битом манифесте падает, манифест не перезаписан")
-    func addMediaCorruptedManifestThrows() async throws {
+    @Test("addMedia при битом манифесте падает, манифест не перезаписан", arguments: ["not json", "битый манифест"])
+    func addMediaCorruptedManifestThrows(contents: String) async throws {
         let service = makeService()
         let memory = Memory(title: "X", kind: .postcard)
         try await service.save(memory)
 
         let manifestURL = rootURL.appendingPathComponent("memories.json")
-        try Data("not json".utf8).write(to: manifestURL)
+        try Data(contents.utf8).write(to: manifestURL)
 
         let file = MediaImportFile(
             sourceURL: try makeSourceFile(named: "a.jpg"),
@@ -107,7 +107,7 @@ struct MemoryArchiveServiceMediaTests {
         await #expect(throws: Error.self) {
             _ = try await service.addMedia(memoryID: memory.id, files: [file])
         }
-        #expect(try String(contentsOf: manifestURL) == "not json")
+        #expect(try String(contentsOf: manifestURL, encoding: .utf8) == contents)
     }
 
     @Test("removeMedia удаляет запись и файл, остальные целы")

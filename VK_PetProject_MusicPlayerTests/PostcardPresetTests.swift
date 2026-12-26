@@ -23,6 +23,52 @@ struct PostcardPresetTests {
         return editor
     }
 
+    @Test func demoPhotosDoNotChangeSavedPreset() async throws {
+        let service = PresetLibraryServiceMock()
+        await service.save(preset)
+        let editor = PostcardEditorViewModel(preset: preset, tracks: tracks)
+        #expect(editor.memory == nil)
+        #expect(editor.template.id == preset.templateID)
+        #expect(editor.template.texture == preset.texture)
+        #expect(editor.textColor == preset.ink?.color)
+        #expect(editor.placement == preset.textPlacement)
+        let coast = try #require(editor.renderState.photo)
+        editor.samplePhoto = .lake
+        let lake = try #require(editor.renderState.photo)
+        #expect(coast !== lake)
+        editor.selectAspectRatio(.square)
+        await editor.saveDraft()
+        #expect(editor.memory == nil)
+        #expect(await service.fetch() == [preset])
+    }
+
+    @Test func editPresetInPlaceAndChangeMusic() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = PresetLibraryService(rootURL: root)
+        let model = PresetListModel(service: service)
+        var original = preset
+        original.musicTrackID = UUID()
+        try await service.save(original)
+        await model.refresh()
+        let editor = PostcardEditorViewModel(preset: original, tracks: tracks)
+        editor.selectTemplate(PostcardTemplates.polaroid)
+        editor.selectAspectRatio(.square)
+        editor.selectFont(.monospaced)
+        editor.selectPlacement(.bottom)
+        editor.selectTextColor(PostcardInk.blue.color)
+        editor.template.texture = .paper
+        try await model.update(original, editor: editor, musicID: original.musicTrackID)
+        let expected = PostcardPreset(id: original.id, name: original.name, templateID: PostcardTemplates.polaroid.id,
+                                      aspectRatio: .square, fontChoice: .monospaced, textPlacement: .bottom,
+                                      texture: .paper, ink: .blue, musicTrackID: original.musicTrackID,
+                                      createdAt: original.createdAt)
+        #expect(model.items == [expected])
+        #expect(try await PresetLibraryService(rootURL: root).fetch() == [expected])
+        try await model.update(expected, editor: editor, musicID: nil)
+        #expect(model.items.count == 1)
+        #expect(model.items.first?.musicTrackID == nil)
+    }
+
     @Test func createReloadRenameDelete() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let service = PresetLibraryService(rootURL: root)

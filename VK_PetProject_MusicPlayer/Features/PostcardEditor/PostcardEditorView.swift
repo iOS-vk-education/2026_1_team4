@@ -19,14 +19,16 @@ private enum Constants {
 struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
     @ObservedObject var viewModel: ViewModel
     @Bindable var presets: PresetListModel
+    var styleOnly = false
 
     var body: some View {
         Group {
-            Section("Предпросмотр") {
-                PostcardCanvasPreview(viewModel: viewModel)
+            if !styleOnly {
+                Section("Предпросмотр") {
+                    PostcardCanvasPreview(viewModel: viewModel)
+                }
+                EditorPresetsSection(editor: viewModel, model: presets)
             }
-
-            EditorPresetsSection(editor: viewModel, model: presets)
 
             Section("Шаблоны") {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -48,26 +50,17 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 .pickerStyle(.segmented)
             }
 
-            Section("Подпись") {
-                Toggle("Дата события", isOn: showDateBinding)
-
-                if viewModel.eventDate != nil {
-                    DatePicker(
-                        "Дата",
-                        selection: eventDateBinding,
-                        displayedComponents: [.date]
-                    )
-                    .datePickerStyle(.compact)
+            if !styleOnly {
+                Section("Подпись") {
+                    Toggle("Дата события", isOn: showDateBinding)
+                    if viewModel.eventDate != nil {
+                        DatePicker("Дата", selection: eventDateBinding, displayedComponents: [.date])
+                            .datePickerStyle(.compact)
+                    }
+                    TextField("Название воспоминания", text: titleBinding)
+                    TextField("Описание", text: captionBinding, axis: .vertical)
+                        .lineLimit(3...6)
                 }
-
-                TextField("Название воспоминания", text: titleBinding)
-                TextField(
-                    "Описание",
-                    text: captionBinding,
-                    axis: .vertical
-                )
-                .lineLimit(3...6)
-
             }
 
             Section("Оформление текста") {
@@ -229,15 +222,16 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
         }
     }
 
-    private struct PostcardCanvasPreview<Model: PostcardEditorViewModelProtocol>: View {
-        @ObservedObject var viewModel: Model
+    struct PostcardCanvasPreview: View {
+        @ObservedObject var viewModel: ViewModel
+        var height: CGFloat = Constants.previewMaxHeight
 
         var body: some View {
             GeometryReader { proxy in
                 let canvasSize = viewModel.canvasSize
                 let scale = min(
                     proxy.size.width / canvasSize.width,
-                    Constants.previewMaxHeight / canvasSize.height
+                    height / canvasSize.height
                 )
 
                 PostcardCanvas(state: viewModel.renderState)
@@ -249,7 +243,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: Constants.previewMaxHeight)
+            .frame(height: height)
         }
     }
 }

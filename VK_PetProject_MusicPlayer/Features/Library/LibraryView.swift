@@ -13,6 +13,7 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
     let onPreviewTrack: (Track) -> Void
     @State private var importing = false
     @State private var searching = false
+    @State private var editingPreset = false
     @State private var metadataTrack: Track?
     @State private var restoreTrack: Track?
     @State private var restoreError = false
@@ -27,10 +28,10 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
                 }
                 .pickerStyle(.segmented)
                 .padding()
-                .disabled(viewModel.isSelectionMode)
+                .disabled(viewModel.isSelectionMode || editingPreset)
 
                 if viewModel.section == .presets {
-                    PresetLibraryView()
+                    PresetLibraryView(tracks: viewModel.libraryService, editingPreset: $editingPreset)
                         .navigationTitle("Библиотека")
                         .navigationBarTitleDisplayMode(.inline)
                 } else {

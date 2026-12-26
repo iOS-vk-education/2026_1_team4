@@ -193,6 +193,34 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
 
     // MARK: - Пресеты
 
+    enum SamplePhoto: String {
+        case coast = "PresetCoast"
+        case lake = "PresetLake"
+    }
+
+    @Published var samplePhoto: SamplePhoto = .coast {
+        didSet { photoImage = UIImage(named: samplePhoto.rawValue) }
+    }
+
+    convenience init(preset: PostcardPreset, tracks: any TrackLibraryServiceProtocol) {
+        // Изолированный предпросмотр: нет записи в пользовательском архиве.
+        self.init(memoryID: UUID(), archiveService: MemoryArchiveServiceMock(), trackLibrary: tracks,
+                  rendering: ImageRendererPostcardRendering())
+        loadStyle(preset)
+        title = "Летнее путешествие"
+        caption = "День, который хочется запомнить"
+        photoImage = UIImage(named: samplePhoto.rawValue)
+    }
+
+    private func loadStyle(_ preset: PostcardPreset) {
+        template = PostcardTemplates.template(id: preset.templateID)
+        template.texture = preset.texture
+        aspectRatio = preset.aspectRatio
+        fontChoice = preset.fontChoice
+        placement = preset.textPlacement
+        textColor = preset.ink?.color ?? template.defaultTextColor
+    }
+
     func makePreset(name: String) async throws -> PostcardPreset {
         var trackID: UUID?
         switch memory?.music {
@@ -226,20 +254,14 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         } else {
             updated.music = nil
         }
-        var style = PostcardTemplates.template(id: preset.templateID)
-        style.texture = preset.texture
-        updated.templateID = style.id
+        updated.templateID = PostcardTemplates.template(id: preset.templateID).id
         updated.postcardSettings = PostcardSettings(
             aspectRatio: preset.aspectRatio, font: preset.fontChoice, placement: preset.textPlacement,
             color: preset.ink, photoID: photoItem?.id, texture: preset.texture
         )
         try await archiveService.save(updated)
         memory = updated
-        template = style
-        aspectRatio = preset.aspectRatio
-        fontChoice = preset.fontChoice
-        placement = preset.textPlacement
-        textColor = preset.ink?.color ?? style.defaultTextColor
+        loadStyle(preset)
         musicLine = await resolveMusicLine(updated.music)
         return notice
     }

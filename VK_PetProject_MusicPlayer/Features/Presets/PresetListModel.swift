@@ -28,6 +28,18 @@ final class PresetListModel {
         }
     }
 
+    func update(_ original: PostcardPreset, editor: PostcardEditorViewModel, musicID: UUID?) async throws {
+        guard !busy, items.contains(original) else { throw CocoaError(.fileWriteUnknown) }
+        busy = true
+        defer { busy = false }
+        var updated = try await editor.makePreset(name: original.name)
+        updated.id = original.id
+        updated.createdAt = original.createdAt
+        updated.musicTrackID = musicID
+        try await service.save(updated)
+        items = items.map { $0.id == original.id ? updated : $0 }
+    }
+
     func apply(_ preset: PostcardPreset, editor: any PostcardEditorViewModelProtocol) async {
         await perform {
             self.message = try await editor.applyPreset(preset) ?? String(localized: "Пресет применён.")

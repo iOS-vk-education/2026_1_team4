@@ -33,6 +33,25 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         self.delay = delay
     }
 
+    private var originals: [UUID: Track] = [:]
+
+    func setMetadata(id: Track.ID, song: RemoteTrack?) async throws {
+        var tracks = try result.get()
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { throw ServiceError.unknown }
+        let current = tracks[index]
+        if let song {
+            originals[id] = originals[id] ?? current
+            tracks[index] = Track(id: id, title: song.title, artist: song.artistName,
+                                  duration: current.duration, artworkColor: current.artworkColor,
+                                  artworkURL: song.artworkURL, isFavorite: current.isFavorite,
+                                  metadata: TrackMetadata(song))
+        } else if var original = originals.removeValue(forKey: id) {
+            original.isFavorite = current.isFavorite
+            tracks[index] = original
+        }
+        result = .success(tracks)
+    }
+
     func setFavorite(id: Track.ID, isFavorite: Bool) async throws {
         var tracks = try result.get()
         guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }

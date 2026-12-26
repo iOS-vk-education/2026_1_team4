@@ -13,6 +13,9 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
     let onPreviewTrack: (Track) -> Void
     @State private var importing = false
     @State private var searching = false
+    @State private var metadataTrack: Track?
+    @State private var restoreTrack: Track?
+    @State private var restoreError = false
 
     var body: some View {
         NavigationStack {
@@ -35,7 +38,9 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
                         viewModel: viewModel,
                         player: player,
                         onPreviewTrack: onPreviewTrack,
-                        favoritesOnly: viewModel.section == .favorites
+                        favoritesOnly: viewModel.section == .favorites,
+                        onFindMetadata: { metadataTrack = $0 },
+                        onRestoreMetadata: { restoreTrack = $0 }
                     )
                 }
             }
@@ -57,6 +62,26 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.mp3], allowsMultipleSelection: false) { result in
             Task { await viewModel.handleImportSelection(result) }
         }
+        .sheet(item: $metadataTrack) { track in
+            TrackMetadataSheet(track: track, network: network) { song in
+                try await viewModel.libraryService.setMetadata(id: track.id, song: song)
+                await viewModel.loadTracks()
+            }
+        }
+        .alert("Восстановить исходные данные?", isPresented: Binding(
+            get: { restoreTrack != nil }, set: { if !$0 { restoreTrack = nil } }
+        ), presenting: restoreTrack) { track in
+            Button("Восстановить") {
+                Task {
+                    do {
+                        try await viewModel.libraryService.setMetadata(id: track.id, song: nil)
+                        await viewModel.loadTracks()
+                    } catch { restoreError = true }
+                }
+            }
+            Button("Отмена", role: .cancel) {}
+        }
+        .alert("Не удалось восстановить данные", isPresented: $restoreError) { Button("OK") {} }
         .sheet(isPresented: $searching) {
             LibraryITunesSearchView(
                 model: LibraryITunesSearchViewModel(

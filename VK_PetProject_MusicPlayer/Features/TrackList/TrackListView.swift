@@ -44,6 +44,8 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     let player: AudioPreviewPlayer
     let onPreviewTrack: (Track) -> Void
     var favoritesOnly = false
+    var onFindMetadata: ((Track) -> Void)?
+    var onRestoreMetadata: ((Track) -> Void)?
     @State private var isDeleteAlertPresented = false
 
     var body: some View {
@@ -168,6 +170,18 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     private func tracksList(_ tracks: [Track]) -> some View {
         List(tracks) { track in
             trackRow(track)
+            .contextMenu {
+                if !viewModel.isSelectionMode, track.canEditMetadata, let onFindMetadata {
+                    Button(track.metadata == nil ? "Найти данные" : "Найти другие данные", systemImage: "sparkles") {
+                        onFindMetadata(track)
+                    }
+                    if track.metadata != nil, let onRestoreMetadata {
+                        Button("Восстановить исходные данные", systemImage: "arrow.uturn.backward") {
+                            onRestoreMetadata(track)
+                        }
+                    }
+                }
+            }
             .listRowBackground(AppColors.surface)
             .listRowSeparatorTint(AppColors.separator)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -196,6 +210,20 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
                 onFavorite: { toggleFavorite(track) },
                 showsHighlight: false
             )
+
+            if track.needsMetadata, !viewModel.isSelectionMode, let onFindMetadata {
+                Button { onFindMetadata(track) } label: {
+                    Label("Найти данные", systemImage: "sparkles")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(AppColors.accent.opacity(0.12), in: Capsule())
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppColors.accent)
+                .padding(.leading, 76)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
 
             if isActive {
                 InlineTrackPlayerView(player: player)

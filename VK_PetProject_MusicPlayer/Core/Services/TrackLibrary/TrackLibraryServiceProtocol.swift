@@ -9,6 +9,8 @@ import Foundation
 
 @MainActor
 protocol TrackLibraryServiceProtocol {
+    /// nil снимает наложенные данные, не меняя локальный аудиофайл.
+    func setMetadata(id: Track.ID, song: RemoteTrack?) async throws
     func setFavorite(id: Track.ID, isFavorite: Bool) async throws
     func fetch() async throws -> [Track]
 

@@ -16,9 +16,12 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         case storageUnavailable
         case importFailed
         case deleteFailed
+        case artworkFailed
 
         var errorDescription: String? {
             switch self {
+            case .artworkFailed:
+                return "Не удалось загрузить обложку. Данные не изменены. Попробуйте ещё раз."
             case .storageUnavailable:
                 return "Не удалось прочитать библиотеку."
             case .importFailed:
@@ -77,7 +80,12 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
 
     func addTrack(_ track: Track, fileURL: URL) async throws {
         // Обложка скачивается отдельно: её отсутствие не должно отменять импорт аудио.
-        let artwork = try await downloadedArtwork(for: track)
+        let artwork: DownloadedArtwork?
+        if case .remote(let url) = track.artwork {
+            artwork = try await downloadedArtwork(from: url)
+        } else {
+            artwork = nil
+        }
         let rootURL = self.rootURL
         let record: StoredTrack
         do {
@@ -112,6 +120,19 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
         }
     }
 
+    func setMetadata(id: Track.ID, song: RemoteTrack?) async throws {
+        var metadata = song.map(TrackMetadata.init)
+        var image: Data?
+        if let url = song?.artworkURL {
+            guard let artwork = try await downloadedArtwork(from: url) else { throw ServiceError.artworkFailed }
+            metadata?.artworkID = UUID()
+            image = artwork.data
+        }
+        try Task.checkCancellation()
+        let result = try await FileStorage.settingMetadata(id: id, metadata: metadata, image: image, rootURL: rootURL)
+        records = result
+    }
+
     func setFavorite(id: Track.ID, isFavorite: Bool) async throws {
         records = try FileStorage.settingFavorite(id: id, isFavorite: isFavorite, rootURL: rootURL)
     }
@@ -135,7 +156,7 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
     }
 
     private func makeTrack(from record: StoredTrack) -> Track {
-        let artworkFileURL = record.artworkRelativePath
+        let artworkFileURL = (record.metadata?.artworkPath ?? record.artworkRelativePath)
             .map { rootURL.appendingPathComponent($0) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
         return Track(
@@ -146,14 +167,14 @@ final class TrackLibraryService: TrackLibraryServiceProtocol {
             artworkColor: AppColors.artworkPlaceholder,
             artworkFileURL: artworkFileURL,
             remoteTrackID: record.remoteTrackID,
-            isFavorite: record.isFavorite
+            isFavorite: record.isFavorite,
+            metadata: record.metadata
         )
     }
 
     /// Скачивает и проверяет удалённую обложку. Любая сетевая ошибка или
     /// некорректные данные дают nil — трек добавится с плейсхолдером.
-    private func downloadedArtwork(for track: Track) async throws -> DownloadedArtwork? {
-        guard case .remote(let sourceURL) = track.artwork else { return nil }
+    private func downloadedArtwork(from sourceURL: URL) async throws -> DownloadedArtwork? {
         let data: Data
         do {
             data = try await artworkDownloader.download(from: sourceURL)
@@ -188,6 +209,7 @@ private nonisolated struct StoredTrack: Codable, Sendable {
     var isFavorite = false
     var artworkRelativePath: String? = nil
     var remoteTrackID: Int? = nil
+    var metadata: TrackMetadata? = nil
 }
 
 extension StoredTrack {
@@ -201,6 +223,7 @@ extension StoredTrack {
         isFavorite = try values.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
         artworkRelativePath = try values.decodeIfPresent(String.self, forKey: .artworkRelativePath)
         remoteTrackID = try values.decodeIfPresent(Int.self, forKey: .remoteTrackID)
+        metadata = try values.decodeIfPresent(TrackMetadata.self, forKey: .metadata)
     }
 }
 
@@ -241,6 +264,32 @@ private nonisolated enum FileStorage {
         }
     }
 
+    @concurrent
+    static func settingMetadata(id: UUID, metadata: TrackMetadata?, image: Data?, rootURL: URL) async throws -> [StoredTrack] {
+        let newURL = metadata?.artworkPath.map { rootURL.appendingPathComponent($0) }
+        if let newURL, let image {
+            try FileManager.default.createDirectory(at: newURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try image.write(to: newURL, options: .atomic)
+        }
+        do {
+            return try manifestLock.withLock {
+                try Task.checkCancellation()
+                var current = try readManifest(rootURL: rootURL)
+                guard let index = current.firstIndex(where: { $0.id == id && $0.remoteTrackID == nil }) else {
+                    throw TrackLibraryService.ServiceError.storageUnavailable
+                }
+                let oldPath = current[index].metadata?.artworkPath
+                current[index].metadata = metadata
+                try writeManifest(current, rootURL: rootURL)
+                if let oldPath { try? FileManager.default.removeItem(at: rootURL.appendingPathComponent(oldPath)) }
+                return current
+            }
+        } catch {
+            if let newURL { try? FileManager.default.removeItem(at: newURL) }
+            throw error
+        }
+    }
+
     static func settingFavorite(id: UUID, isFavorite: Bool, rootURL: URL) throws -> [StoredTrack] {
         try manifestLock.withLock {
             var current = try readManifest(rootURL: rootURL)
@@ -259,6 +308,7 @@ private nonisolated enum FileStorage {
             try writeManifest(remaining, rootURL: rootURL)
             let removedPaths = removed.flatMap { record -> [String] in
                 var paths = [record.relativePath]
+                if let path = record.metadata?.artworkPath { paths.append(path) }
                 if let artworkPath = record.artworkRelativePath, !artworkPath.isEmpty {
                     paths.append(artworkPath)
                 }

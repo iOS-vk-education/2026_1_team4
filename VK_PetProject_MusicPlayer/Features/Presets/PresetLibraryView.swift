@@ -116,6 +116,7 @@ struct PresetLibraryView: View {
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
             }
         }
         .disabled(model.busy)

@@ -440,7 +440,8 @@ struct AudioPreviewPlayerTests {
         await player.waitForPendingStop()
     }
 
-    @Test func realAudioPlayerStartsPausesSeeksAndStops() async throws {
+    @Test(.enabled(if: !ProcessInfo.processInfo.isiOSAppOnMac))
+    func realAudioPlayerStartsPausesSeeksAndStops() async throws {
         let fileURL = try #require(Bundle.main.url(forResource: "music", withExtension: "mp3"))
         let trackID = UUID()
         let player = AudioPreviewPlayer()

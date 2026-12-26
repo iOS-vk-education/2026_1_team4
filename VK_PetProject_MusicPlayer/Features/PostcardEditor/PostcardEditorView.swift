@@ -31,7 +31,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
             }
 
             Section("Шаблоны") {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 12) {
                         ForEach(PostcardTemplates.all) { template in
                             templateChip(template)
@@ -39,6 +39,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                     }
                     .padding(.vertical, 4)
                 }
+                .scrollIndicators(.hidden)
                 if let editor = viewModel as? PostcardEditorViewModel {
                     if !presets.items.isEmpty {
                         Menu("Мои шаблоны", systemImage: "square.stack") {

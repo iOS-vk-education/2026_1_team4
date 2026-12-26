@@ -33,31 +33,73 @@ final class TrackLibraryServiceMock: TrackLibraryServiceProtocol {
         self.delay = delay
     }
 
-    func fetch() async -> Result<[Track], ServiceError> {
+    private var originals: [UUID: Track] = [:]
+
+    func setMetadata(id: Track.ID, song: RemoteTrack?) async throws {
+        var tracks = try result.get()
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { throw ServiceError.unknown }
+        let current = tracks[index]
+        if let song {
+            originals[id] = originals[id] ?? current
+            tracks[index] = Track(id: id, title: song.title, artist: song.artistName,
+                                  duration: current.duration, artworkColor: current.artworkColor,
+                                  artworkURL: song.artworkURL, isFavorite: current.isFavorite,
+                                  metadata: TrackMetadata(song))
+        } else if var original = originals.removeValue(forKey: id) {
+            original.isFavorite = current.isFavorite
+            tracks[index] = original
+        }
+        result = .success(tracks)
+    }
+
+    func setFavorite(id: Track.ID, isFavorite: Bool) async throws {
+        var tracks = try result.get()
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isFavorite = isFavorite
+        result = .success(tracks)
+    }
+
+    func fetch() async throws -> [Track] {
         fetchCallCount += 1
         if delay != .zero {
             try? await Task.sleep(for: delay)
         }
-        return result
+        return try result.get()
     }
 
-    func importTracks(from urls: [URL]) async -> Result<[Track], ServiceError> {
+    func importTracks(from urls: [URL]) async throws -> [Track] {
         switch result {
         case .success(let tracks):
             result = .success(tracks + importedTracks)
-            return .success(importedTracks)
+            return importedTracks
         case .failure(let error):
-            return .failure(error)
+            throw error
         }
     }
 
-    func delete(ids: Set<Track.ID>) async -> Result<Void, ServiceError> {
+    func addTrack(_ track: Track, fileURL: URL) async throws {
+        switch result {
+        case .success(let tracks):
+            result = .success([track] + tracks)
+        case .failure(let error):
+            throw error
+        }
+        fileURLs[track.id] = fileURL
+    }
+
+    func delete(ids: Set<Track.ID>) async throws {
         switch result {
         case .success(let tracks):
             result = .success(tracks.filter { !ids.contains($0.id) })
-            return .success(())
         case .failure(let error):
-            return .failure(error)
+            throw error
         }
+    }
+
+    /// Файлы треков, которые вернёт `fileURL(for:)` (по умолчанию nil).
+    var fileURLs: [Track.ID: URL] = [:]
+
+    func fileURL(for id: Track.ID) -> URL? {
+        fileURLs[id]
     }
 }

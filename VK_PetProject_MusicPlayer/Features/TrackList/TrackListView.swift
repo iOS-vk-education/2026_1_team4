@@ -12,8 +12,6 @@ import Foundation
 private enum Constants {
     static let title = "Библиотека"
     static let selectionTitleFormat = "Выбрано: %d"
-    static let addTitle = "Добавить"
-    static let addIcon = "plus"
     static let selectTitle = "Выбрать"
     static let doneTitle = "Готово"
     static let deleteTitle = "Удалить"
@@ -22,6 +20,8 @@ private enum Constants {
     static let deleteConfirmationTitle = "Удалить треки?"
     static let deleteConfirmationMessage = "Треки будут удалены из библиотеки. Отменить это действие нельзя."
     static let cancelTitle = "Отмена"
+    static let importErrorTitle = "Ошибка импорта"
+    static let okTitle = "OK"
     static let loadingText = "Загружаем треки…"
     static let emptyTitle = "Пока пусто"
     static let emptySubtitle = "Треки не найдены"
@@ -32,43 +32,44 @@ private enum Constants {
     static let spacing: CGFloat = 12
     static let deletionAnimationDuration: Double = 0.25
     static let selectionAnimationDuration: Double = 0.25
+    static let playerAnimationDuration: Double = 0.24
+    static let rowHighlightRadius: CGFloat = 12
+    static let rowHighlightOpacity: Double = 0.18
     /// Пауза, за которую строка успевает свернуть свайп до показа системного alert.
     static let swipeCollapseDelay: Duration = .milliseconds(350)
 }
 
 struct TrackListView<VM: TrackListViewModelProtocol>: View {
-    @StateObject private var viewModel: VM
-    private let playerService: any PlayerServiceProtocol
+    @ObservedObject var viewModel: VM
+    let player: AudioPreviewPlayer
+    let onPreviewTrack: (Track) -> Void
+    var favoritesOnly = false
+    var onFindMetadata: ((Track) -> Void)?
+    var onRestoreMetadata: ((Track) -> Void)?
     @State private var isDeleteAlertPresented = false
 
-    init(viewModel: VM, playerService: any PlayerServiceProtocol) {
-        _viewModel = StateObject(wrappedValue: viewModel)
-        self.playerService = playerService
-    }
-
     var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle(navigationTitle)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { toolbarContent }
-                .background(AppColors.background.ignoresSafeArea())
-                .task { await viewModel.loadTracks() }
-        }
-        .tint(AppColors.accent)
-        .sheet(item: selectedTrackBinding) { track in
-            PlayerView(viewModel: PlayerViewModel(track: track, playerService: playerService))
-        }
-        .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
-            Button(Constants.deleteTitle, role: .destructive) {
-                confirmDeletion()
+        content
+            .navigationTitle(navigationTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbarContent }
+            .background(AppColors.background.ignoresSafeArea())
+            .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
+                Button(Constants.deleteTitle, role: .destructive) {
+                    confirmDeletion()
+                }
+                Button(Constants.cancelTitle, role: .cancel) {
+                    viewModel.clearSelectedTracks()
+                }
+            } message: {
+                Text(Constants.deleteConfirmationMessage)
             }
-            Button(Constants.cancelTitle, role: .cancel) {
-                viewModel.clearSelectedTracks()
+            .alert(Constants.importErrorTitle, isPresented: isImportErrorPresented) {
+                Button(Constants.okTitle, role: .cancel) {}
+            } message: {
+                Text(viewModel.importErrorMessage ?? "")
             }
-        } message: {
-            Text(Constants.deleteConfirmationMessage)
-        }
+            .onDisappear { player.stop() }
     }
 
     private var navigationTitle: String {
@@ -76,11 +77,11 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         return String(format: Constants.selectionTitleFormat, viewModel.selectedTrackIDs.count)
     }
 
-    private var selectedTrackBinding: Binding<Track?> {
+    private var isImportErrorPresented: Binding<Bool> {
         Binding(
-            get: { viewModel.selectedTrack },
-            set: { newValue in
-                if newValue == nil { viewModel.clearSelection() }
+            get: { viewModel.importErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissImportError() }
             }
         )
     }
@@ -89,17 +90,7 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if showsAddButton {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task { await viewModel.addDemoTrack() }
-                } label: {
-                    Image(systemName: Constants.addIcon)
-                }
-                .accessibilityLabel(Constants.addTitle)
-            }
-        }
-        if isContentState {
+        if isContentState && (!favoritesOnly || !viewModel.state.favorites.isEmpty || viewModel.isSelectionMode) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(viewModel.isSelectionMode ? Constants.doneTitle : Constants.selectTitle) {
                     viewModel.toggleSelectionMode()
@@ -125,14 +116,6 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         return false
     }
 
-    private var showsAddButton: Bool {
-        guard !viewModel.isSelectionMode else { return false }
-        switch viewModel.state {
-        case .content, .empty: return true
-        case .loading, .error: return false
-        }
-    }
-
     // MARK: - Состояния
 
     @ViewBuilder
@@ -140,6 +123,8 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         switch viewModel.state {
         case .loading:
             loadingView
+        case .empty where favoritesOnly, .content where favoritesOnly:
+            FavoritesView(tracks: viewModel.state.favorites, list: tracksList)
         case .empty:
             EmptyStateView(
                 icon: Constants.emptyIcon,
@@ -184,15 +169,19 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 
     private func tracksList(_ tracks: [Track]) -> some View {
         List(tracks) { track in
-            Button {
-                didTapTrack(track)
-            } label: {
-                TrackRowView(
-                    track: track,
-                    isSelected: viewModel.selectedTrackIDs.contains(track.id) || viewModel.selectedTrack?.id == track.id
-                )
+            trackRow(track)
+            .contextMenu {
+                if !viewModel.isSelectionMode, track.canEditMetadata, let onFindMetadata {
+                    Button(track.metadata == nil ? "Найти данные" : "Найти другие данные", systemImage: "sparkles") {
+                        onFindMetadata(track)
+                    }
+                    if track.metadata != nil, let onRestoreMetadata {
+                        Button("Восстановить исходные данные", systemImage: "arrow.uturn.backward") {
+                            onRestoreMetadata(track)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.plain)
             .listRowBackground(AppColors.surface)
             .listRowSeparatorTint(AppColors.separator)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -209,7 +198,51 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         .animation(.easeInOut(duration: Constants.deletionAnimationDuration), value: tracks)
     }
 
+    private func trackRow(_ track: Track) -> some View {
+        let isActive = player.activeTrackID == track.id
+        let isHighlighted = viewModel.selectedTrackIDs.contains(track.id) || isActive
+
+        return VStack(spacing: 0) {
+            TrackRowView(
+                track: track,
+                isSelected: isHighlighted,
+                onTap: { didTapTrack(track) },
+                onFavorite: { toggleFavorite(track) },
+                showsHighlight: false
+            )
+
+            if track.needsMetadata, !viewModel.isSelectionMode, let onFindMetadata {
+                Button { onFindMetadata(track) } label: {
+                    Label("Найти данные", systemImage: "sparkles")
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(AppColors.accent.opacity(0.12), in: Capsule())
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(AppColors.accent)
+                .padding(.leading, 76)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if isActive {
+                InlineTrackPlayerView(player: player)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: Constants.rowHighlightRadius))
+        .background {
+            RoundedRectangle(cornerRadius: Constants.rowHighlightRadius)
+                .fill(AppColors.accent.opacity(isHighlighted ? Constants.rowHighlightOpacity : 0))
+        }
+        .animation(playerAnimation, value: isActive)
+    }
+
     // MARK: - Действия
+
+    private var playerAnimation: Animation {
+        .easeInOut(duration: Constants.playerAnimationDuration)
+    }
 
     private func didTapTrack(_ track: Track) {
         guard !viewModel.isSelectionMode else {
@@ -218,7 +251,25 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
             }
             return
         }
-        viewModel.didSelectTrack(track)
+        withAnimation(playerAnimation) {
+            onPreviewTrack(track)
+        }
+    }
+
+    private func toggleFavorite(_ track: Track) {
+        Task {
+            await viewModel.toggleFavorite(for: track)
+            guard favoritesOnly else { return }
+            let isStillFavorite = viewModel.state.favorites.contains(where: { $0.id == track.id })
+            if viewModel.selectedTrackIDs.contains(track.id), !isStillFavorite {
+                viewModel.toggleSelection(for: track)
+            }
+            if player.activeTrackID == track.id, !isStillFavorite {
+                withAnimation(playerAnimation) {
+                    player.stop()
+                }
+            }
+        }
     }
 
     private func requestDeletion(of track: Track, afterSwipe: Bool) {
@@ -237,6 +288,12 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     }
 
     private func confirmDeletion() {
+        if let activeTrackID = player.activeTrackID,
+           viewModel.selectedTrackIDs.contains(activeTrackID) {
+            withAnimation(playerAnimation) {
+                player.stop()
+            }
+        }
         Task { await viewModel.confirmDeletion() }
     }
 }
@@ -244,13 +301,13 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
 // MARK: - Превью
 
 #Preview("Список") {
-    TrackListView(viewModel: TrackListViewModelMock(), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }
 
 #Preview("Загрузка") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .loading), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .loading), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }
 
 #Preview("Пусто") {
-    TrackListView(viewModel: TrackListViewModelMock(state: .empty), playerService: PlayerServiceMock())
+    TrackListView(viewModel: TrackListViewModelMock(state: .empty), player: AudioPreviewPlayer(), onPreviewTrack: { _ in })
 }

@@ -4,6 +4,8 @@
 .DS_Store
 ## User settings
 xcuserdata/
+.tmp
+
 
 ## Obj-C/Swift specific
 *.hmap

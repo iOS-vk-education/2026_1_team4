@@ -23,10 +23,20 @@ final class VideoComposerMock: VideoComposer {
     var error: VideoComposerError?
 
     private(set) var scenes: [VideoScene] = []
+    private(set) var soundtrack: [ResolvedMusic] = []
+
+    func composeTimeline(_ scenes: [VideoScene], soundtrack: [ResolvedMusic], output: URL) async throws {
+        self.scenes = scenes
+        self.soundtrack = soundtrack
+        try await composeVideo(sceneImages: scenes.map(\.background), musicFileURL: soundtrack.first?.url,
+                               outputURL: output, secondsPerScene: scenes.first?.photoDuration ?? 3)
+    }
 
     func composeTimeline(_ scenes: [VideoScene], music: URL?, output: URL) async throws {
+        soundtrack = []
         self.scenes = scenes
-        try await composeVideo(sceneImages: scenes.map(\.background), musicFileURL: music, outputURL: output, secondsPerScene: 3)
+        try await composeVideo(sceneImages: scenes.map(\.background), musicFileURL: music, outputURL: output,
+                               secondsPerScene: scenes.first?.photoDuration ?? 3)
     }
 
     func composeVideo(

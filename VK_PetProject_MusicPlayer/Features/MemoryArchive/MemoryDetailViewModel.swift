@@ -64,7 +64,39 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         }
     }
 
+    private var staging = false
+    private(set) var stagedMusic: MemoryMusic?
+
+    func beginMusicSelection(_ current: Memory) {
+        prepareForEditing(current)
+        staging = true
+    }
+
+    func acceptSelection() { stagedMusic = nil }
+
+    func discardSelection() {
+        if let path = Self.remoteAudioPath(stagedMusic) {
+            try? FileManager.default.removeItem(at: storageRootURL.appendingPathComponent(path))
+        }
+        stagedMusic = nil
+    }
+
+    func saveClips(_ updated: Memory) async {
+        let previous = Set(memory?.clips.compactMap { Self.remoteAudioPath($0.music) } ?? [])
+        let retained = Set(updated.clips.compactMap { Self.remoteAudioPath($0.music) })
+        do {
+            try await archiveService.save(updated)
+            memory = updated
+            for path in previous.subtracting(retained) where path.hasPrefix("Media/\(updated.id)/preview") && !path.contains("..") {
+                try? FileManager.default.removeItem(at: storageRootURL.appendingPathComponent(path))
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     func prepareForEditing(_ current: Memory) {
+        staging = false
         memory = current
         errorMessage = nil
     }
@@ -194,7 +226,7 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
         // Скачанное превью — связанный файл воспоминания: папка Media/<id>/
         // удаляется сервисом вместе с воспоминанием.
         let folder = "Media/\(memory.id.uuidString)"
-        let relativePath = memory.music.flatMap(Self.remoteAudioPath) == nil
+        let relativePath = !staging && memory.music.flatMap(Self.remoteAudioPath) == nil
             ? "\(folder)/preview.m4a"
             : "\(folder)/preview-\(UUID()).m4a"
         let destinationURL = storageRootURL.appendingPathComponent(relativePath)
@@ -261,6 +293,14 @@ final class MemoryDetailViewModel: MemoryDetailViewModelProtocol {
     @discardableResult
     private func saveMusic(_ music: MemoryMusic?) async -> Bool {
         guard var memory else { return false }
+        if staging {
+            discardSelection()
+            stagedMusic = music
+            errorMessage = nil
+            stopPreviewPlayback()
+            return true
+        }
+        memory.musicClips = nil
         let previousPath = memory.music.flatMap(Self.remoteAudioPath)
         let nextPath = music.flatMap(Self.remoteAudioPath)
         errorMessage = nil

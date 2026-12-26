@@ -11,6 +11,7 @@ import UIKit
 struct VideoScene {
     let background: UIImage
     var clip: Clip?
+    var photoDuration: Double = 3
 
     struct Clip {
         let url: URL
@@ -21,6 +22,7 @@ struct VideoScene {
 }
 
 protocol VideoComposer {
+    func composeTimeline(_ scenes: [VideoScene], soundtrack: [ResolvedMusic], output: URL) async throws
     func composeTimeline(_ scenes: [VideoScene], music: URL?, output: URL) async throws
 
     /// Собирает mp4 в `outputURL`: каждая сцена показывается `secondsPerScene` секунд.

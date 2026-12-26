@@ -22,6 +22,7 @@ nonisolated struct MemoryMediaItem: Identifiable, Codable, Hashable, Sendable {
     var relativePath: String
     /// Длительность видео в секундах; для фотографии — nil.
     var duration: TimeInterval?
+    var photoDuration: Double?
     var trimStart: TimeInterval?
     var trimEnd: TimeInterval?
 
@@ -117,6 +118,7 @@ nonisolated struct Memory: Identifiable, Codable, Hashable, Sendable {
     }
     /// Выбранная музыка: локальная композиция или метаданные iTunes.
     var music: MemoryMusic?
+    var musicClips: [MusicClip]?
     /// Тип результата: фотооткрытка или видео.
     var kind: MemoryKind
     /// Идентификатор выбранного шаблона, если шаблон выбран.

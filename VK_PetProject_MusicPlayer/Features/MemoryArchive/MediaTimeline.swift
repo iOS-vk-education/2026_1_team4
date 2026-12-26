@@ -3,6 +3,7 @@ import SwiftUI
 struct MediaTimeline: View {
     let memory: Memory
     @ObservedObject var editor: PostcardEditorViewModel
+    let timing: (MemoryMediaItem) -> Void
     let trim: (MemoryMediaItem) -> Void
     let remove: (MemoryMediaItem) -> Void
     let move: (IndexSet, Int) -> Void
@@ -23,6 +24,14 @@ struct MediaTimeline: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     VStack(spacing: 0) {
                         thumbnail(item, video: memory.videos.contains(item))
+                        if memory.photos.contains(item) {
+                            Button { timing(item) } label: {
+                                Label("\(item.photoDuration ?? 3, specifier: "%.1f") с", systemImage: "timer")
+                                    .font(.subheadline).frame(minHeight: 36)
+                            }.buttonStyle(.borderless)
+                        } else {
+                            Button("Обрезать") { trim(item) }.font(.subheadline).buttonStyle(.borderless).frame(minHeight: 36)
+                        }
                         controls(index: index, count: items.count)
                     }
                     .frame(width: width)
@@ -82,6 +91,12 @@ struct MediaTimeline: View {
             if video { trim(item) } else { Task { await editor.selectPhoto(item) } }
         } label: {
             MemoryMediaThumbnail(fileURL: editor.photoFileURL(item), isVideo: video, size: width)
+                .overlay(alignment: .topLeading) {
+                    if let position = memory.timeline.firstIndex(of: item) {
+                        Text("\(position + 1)").font(.caption.bold()).foregroundStyle(.white)
+                            .padding(6).background(.black.opacity(0.65), in: Circle()).padding(4)
+                    }
+                }
                 .overlay(alignment: .bottomLeading) {
                     if video {
                         Label(duration(item), systemImage: "scissors")

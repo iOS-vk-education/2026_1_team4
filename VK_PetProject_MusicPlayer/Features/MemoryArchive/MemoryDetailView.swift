@@ -8,6 +8,9 @@ struct MemoryDetailView: View {
     @State private var presets = PresetListModel()
     @State private var selection: [PhotosPickerItem] = []
     @State private var choosingMusic = false
+    @State private var replacing: MusicClip?
+    @State private var editingClip: MusicClip?
+    @State private var timingPhoto: MemoryMediaItem?
     @State private var trimming: MemoryMediaItem?
     @State private var result: ExportResult?
     @State private var working = false
@@ -72,11 +75,23 @@ struct MemoryDetailView: View {
             selection = []
             update { await media.handleMediaSelection(items) }
         }
-        .sheet(isPresented: $choosingMusic, onDismiss: {
-            media.stopPreviewPlayback()
-            if let updated = media.memory { run { await editor.updateMedia(updated) } }
-        }) {
+        .sheet(isPresented: $choosingMusic, onDismiss: finishSelection) {
             MemoryMusicPickerView(viewModel: media) { choosingMusic = false }
+        }
+        .sheet(item: $editingClip, onDismiss: { media.discardSelection() }) { clip in
+            if let memory = editor.memory {
+                MusicDraftView(clip: clip, memory: memory, editor: editor) { draft, all in
+                    var updated = memory
+                    updated.insertClip(draft, applyToAll: all)
+                    media.acceptSelection()
+                    update { await media.saveClips(updated) }
+                }
+            }
+        }
+        .sheet(item: $timingPhoto) { item in
+            PhotoDurationView(seconds: item.photoDuration ?? 3) { seconds, all in
+                run { await editor.setPhotoDuration(seconds, id: item.id, all: all) }
+            }
         }
         .sheet(item: $trimming) { item in
             ClipTrimView(item: item, url: editor.photoFileURL(item)) { start, end, duration in
@@ -99,7 +114,7 @@ struct MemoryDetailView: View {
     private func timeline(_ memory: Memory) -> some View {
         Section {
             if !memory.timeline.isEmpty {
-                MediaTimeline(memory: memory, editor: editor, trim: { trimming = $0 }, remove: { item in
+                MediaTimeline(memory: memory, editor: editor, timing: { timingPhoto = $0 }, trim: { trimming = $0 }, remove: { item in
                     update { await media.removeMedia(item) }
                 }, move: { offsets, destination in
                     editor.moveMedia(from: offsets, to: destination)
@@ -113,21 +128,55 @@ struct MemoryDetailView: View {
             Text("Фото и видео")
         } footer: {
             if !memory.timeline.isEmpty {
-                Text("Тяните за ручку под кадром или используйте стрелки. Нажмите на видео для обрезки, на фото — для выбора обложки.")
+                Text("Меняйте порядок стрелками или перетаскиванием за ручку. Нажмите на время под фото для настройки, на фото — для выбора обложки, на видео — для обрезки.")
             }
         }
     }
 
+    private func choose(_ memory: Memory, replacing clip: MusicClip? = nil) {
+        replacing = clip
+        media.beginMusicSelection(memory)
+        choosingMusic = true
+    }
+
+    private func finishSelection() {
+        media.stopPreviewPlayback()
+        guard let music = media.stagedMusic, let memory = editor.memory else { return }
+        if var clip = replacing {
+            clip.music = music
+            clip.offset = 0
+            editingClip = clip
+        } else if let first = memory.nextMusicPosition {
+            let end = memory.clips.first { $0.first > first }?.first ?? memory.sceneDurations.count
+            editingClip = MusicClip(music: music, first: first, last: end - 1)
+        }
+    }
+
     private func music(_ memory: Memory) -> some View {
-        Section("Музыка") {
-            Button {
-                media.prepareForEditing(memory)
-                choosingMusic = true
-            } label: {
-                Label(editor.musicLine ?? String(localized: "Выбрать музыку"), systemImage: "music.note")
+        Section {
+            ForEach(memory.clips) { clip in
+                HStack {
+                    Button { editingClip = clip } label: {
+                        MusicSummary(clip: clip, durations: memory.sceneDurations, editor: editor)
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Menu {
+                        Button("Заменить трек", systemImage: "arrow.triangle.2.circlepath") { choose(memory, replacing: clip) }
+                        Button("Удалить", systemImage: "trash", role: .destructive) {
+                            var updated = memory
+                            updated.setClips(memory.clips.filter { $0.id != clip.id })
+                            update { await media.saveClips(updated) }
+                        }
+                    } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
+                }.buttonStyle(.borderless)
             }
-            if memory.music != nil {
-                Button("Убрать музыку", role: .destructive) { update { await media.removeMusic() } }
+            if memory.nextMusicPosition != nil {
+                Button("Добавить музыку", systemImage: "plus.circle") { choose(memory) }
+            }
+        } header: { Text("Музыка") } footer: {
+            if !memory.clips.isEmpty {
+                Text("Нажмите на трек, чтобы выбрать кадры, начало музыки и переход. При перестановке кадров музыка остаётся на своих местах.")
             }
         }
     }
@@ -136,6 +185,11 @@ struct MemoryDetailView: View {
         let url = editor.memory?.shareURL(in: media.storageRootURL)
         let hasVideo = url?.pathExtension.lowercased() == "mp4"
         return VStack(spacing: 8) {
+            if let memory = editor.memory {
+                let durations = memory.sceneDurations
+                Text(durations.contains(0) ? "Длительность видео неизвестна" : "Кадров: \(durations.count) · Длительность: \(movieTime(durations.reduce(0, +)))")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
             if let url {
                 HStack(spacing: 12) {
                     Button { result = ExportResult(url: url) } label: {

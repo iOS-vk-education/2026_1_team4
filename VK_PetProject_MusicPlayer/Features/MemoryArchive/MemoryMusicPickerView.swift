@@ -91,7 +91,7 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(Constants.doneTitle, action: onDone)
+                    Button(Constants.doneTitle, action: onDone).disabled(isDownloading)
                 }
                 if source == .local {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -153,7 +153,7 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
                         Button(Constants.selectTitle) {
                             Task {
                                 await viewModel.selectLocalTrack(track)
-                                if viewModel.errorMessage == nil, viewModel.memory?.music != nil { onDone() }
+                                if viewModel.errorMessage == nil { onDone() }
                             }
                         }
                         .buttonStyle(.bordered)
@@ -242,7 +242,7 @@ struct MemoryMusicPickerView<VM: MemoryDetailViewModelProtocol>: View {
                             isDownloading = true
                             defer { isDownloading = false }
                             await viewModel.selectITunesTrack(track)
-                            if viewModel.errorMessage == nil, viewModel.memory?.music != nil { onDone() }
+                            if viewModel.errorMessage == nil { onDone() }
                         }
                     }
                     .buttonStyle(.bordered)

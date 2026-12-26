@@ -129,7 +129,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     /// Обновляем вложения, сохраняя несохранённый текст и оформление.
     func updateMedia(_ updated: Memory) async {
         memory = updated
-        if photoItem.map(updated.photos.contains) != true {
+        if let selected = updated.photos.first(where: { $0.id == photoItem?.id }) {
+            photoItem = selected
+        } else {
             await selectPhoto(updated.photos.first)
         }
         localTracks = []
@@ -171,6 +173,15 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    func setPhotoDuration(_ seconds: Double, id: UUID, all: Bool) async {
+        guard var updated = memory, (0.5...30).contains(seconds) else { return }
+        for i in updated.photos.indices where all || updated.photos[i].id == id {
+            updated.photos[i].photoDuration = seconds
+        }
+        await persist(updated)
+        photoItem = memory?.photos.first { $0.id == photoItem?.id }
     }
 
     func trimVideo(id: UUID, start: Double, end: Double, duration: Double) async {
@@ -242,6 +253,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     func applyPreset(_ preset: PostcardPreset) async throws -> String? {
         guard var updated = memory else { throw CocoaError(.fileReadNoSuchFile) }
         var notice: String?
+        updated.musicClips = nil
         if let id = preset.musicTrackID {
             localTracks = try await trackLibrary.fetch()
             if localTracks.contains(where: { $0.id == id }),
@@ -378,9 +390,12 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         defer { isGeneratingVideo = false }
 
         do {
-            let musicFileURL = await resolveMusicFileURL(memory.music)
-            if memory.music != nil && musicFileURL == nil {
-                throw VideoComposerError.exportFailed("выберите музыку заново — файл не найден")
+            var soundtrack: [ResolvedMusic] = []
+            for clip in memory.clips {
+                guard let url = await resolveMusicFileURL(clip.music) else {
+                    throw VideoComposerError.exportFailed("выберите музыку заново — файл не найден")
+                }
+                soundtrack.append(ResolvedMusic(clip: clip, url: url))
             }
             let items: [MemoryMediaItem?] = memory.timeline.isEmpty ? [nil] : memory.timeline
             let videoIDs = Set(memory.videos.map(\.id))
@@ -402,7 +417,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                 }
                 let data = try rendering.render(state: makeRenderState(photo: framePhoto))
                 guard let image = UIImage(data: data) else { throw PostcardExportError.renderingFailed }
-                scenes.append(VideoScene(background: image, clip: clip))
+                var scene = VideoScene(background: image, clip: clip)
+                scene.photoDuration = item?.photoDuration ?? 3
+                scenes.append(scene)
             }
 
             let stamp = UUID().uuidString
@@ -414,7 +431,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             )
             var completed = false
             defer { if !completed { try? FileManager.default.removeItem(at: outputURL) } }
-            try await videoComposer.composeTimeline(scenes, music: musicFileURL, output: outputURL)
+            try await videoComposer.composeTimeline(scenes, soundtrack: soundtrack, output: outputURL)
 
             try await saveExport(memoryID: memory.id, path: relativePath, photoID: selectedPhoto?.id)
             completed = true
@@ -434,7 +451,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
 
     /// Полный URL аудиофайла воспоминания: для iTunes — скачанный файл в хранилище,
     /// для локального трека — файл библиотеки треков.
-    private func resolveMusicFileURL(_ music: MemoryMusic?) async -> URL? {
+    func resolveMusicFileURL(_ music: MemoryMusic?) async -> URL? {
         switch music {
         case .remote(_, _, _, _, _, let audioFileRelativePath):
             guard let audioFileRelativePath else { return nil }
@@ -449,7 +466,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         }
     }
 
-    private func resolveMusicLine(_ music: MemoryMusic?) async -> String? {
+    func resolveMusicLine(_ music: MemoryMusic?) async -> String? {
         switch music {
         case .remote(let trackID, let trackTitle, let artistName, _, _, _):
             let title = trackTitle.isEmpty ? "Композиция \(trackID)" : trackTitle

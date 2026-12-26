@@ -270,6 +270,11 @@ private nonisolated enum FileStorage {
                     }
                 }
                 current[index].mediaOrder = order
+                if var only = current[index].musicClips?.first, current[index].musicClips?.count == 1,
+                   only.first == 0, only.last == max(0, current[index].photos.count + current[index].videos.count - 1) {
+                    only.last = order.count - 1
+                    current[index].setClips([only])
+                }
                 current[index].photos.append(contentsOf: photosToAdd)
                 current[index].videos.append(contentsOf: videosToAdd)
                 try writeManifest(current, rootURL: rootURL)
@@ -301,6 +306,10 @@ private nonisolated enum FileStorage {
             current[index].mediaOrder?.removeAll { ids.contains($0) }
             current[index].photos.removeAll { ids.contains($0.id) }
             current[index].videos.removeAll { ids.contains($0.id) }
+            if current[index].musicClips != nil {
+                let remaining = current[index].clips
+                current[index].setClips(remaining)
+            }
             try writeManifest(current, rootURL: rootURL)
             return (current[index], removedPaths)
         }

@@ -28,8 +28,10 @@ final class PresetListModel {
         }
     }
 
-    func update(_ original: PostcardPreset, editor: PostcardEditorViewModel, musicID: UUID?) async throws {
-        guard !busy, items.contains(original) else { throw CocoaError(.fileWriteUnknown) }
+    func update(_ original: PostcardPreset, editor: PostcardEditorViewModel, musicID: UUID?, creating: Bool = false) async throws {
+        guard !busy, creating ? !items.contains(where: { $0.id == original.id }) : items.contains(original) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         busy = true
         defer { busy = false }
         var updated = try await editor.makePreset(name: original.name)
@@ -37,7 +39,8 @@ final class PresetListModel {
         updated.createdAt = original.createdAt
         updated.musicTrackID = musicID
         try await service.save(updated)
-        items = items.map { $0.id == original.id ? updated : $0 }
+        if creating { items.insert(updated, at: 0) }
+        else { items = items.map { $0.id == original.id ? updated : $0 } }
     }
 
     func apply(_ preset: PostcardPreset, editor: any PostcardEditorViewModelProtocol) async {

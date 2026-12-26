@@ -33,6 +33,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     @Published var fontChoice: PostcardFontChoice
     @Published var textColor: Color
     @Published var placement: PostcardTextPlacement
+    @Published private(set) var fallbackLayout = PostcardLayout()
+    @Published private(set) var photoLayouts: [UUID: PostcardLayout] = [:]
 
     @Published var title: String = ""
     @Published var caption: String = ""
@@ -55,13 +57,21 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         PostcardCanvas.canvasSize(aspectRatio: aspectRatio)
     }
 
+    var layout: PostcardLayout { layout(for: photoItem?.id) }
+
+    func layout(for id: UUID?) -> PostcardLayout {
+        guard let id else { return fallbackLayout }
+        if memory?.videos.contains(where: { $0.id == id }) == true { return .init() }
+        return photoLayouts[id] ?? fallbackLayout
+    }
+
     var renderState: PostcardRenderState {
-        makeRenderState(photo: photoImage)
+        makeRenderState(photo: photoImage, layout: layout)
     }
 
     /// Состояние холста с переданным кадром. Экспорт видео рисует сцены
     /// с собственными фотографиями, не меняя выбранное фото в редакторе.
-    private func makeRenderState(photo: UIImage?) -> PostcardRenderState {
+    private func makeRenderState(photo: UIImage?, layout: PostcardLayout) -> PostcardRenderState {
         PostcardRenderState(
             template: template,
             aspectRatio: aspectRatio,
@@ -72,7 +82,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             musicLine: musicLine,
             fontChoice: fontChoice,
             textColor: textColor,
-            placement: placement
+            placement: placement,
+            layout: layout
         )
     }
 
@@ -109,6 +120,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             self.memory = memory
             template = PostcardTemplates.template(id: memory.templateID)
             let settings = memory.postcardSettings
+            fallbackLayout = settings?.layout ?? .init()
+            photoLayouts = settings?.photoLayouts ?? [:]
             if let texture = settings?.texture { template.texture = texture }
             aspectRatio = settings?.aspectRatio ?? .square
             fontChoice = settings?.font ?? template.defaultFont
@@ -129,6 +142,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     /// Обновляем вложения, сохраняя несохранённый текст и оформление.
     func updateMedia(_ updated: Memory) async {
         memory = updated
+        let photoIDs = Set(updated.photos.map(\.id))
+        photoLayouts = photoLayouts.filter { photoIDs.contains($0.key) }
         if let selected = updated.photos.first(where: { $0.id == photoItem?.id }) {
             photoItem = selected
         } else {
@@ -139,6 +154,13 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     }
 
     @Published private(set) var orderSave: Task<Void, Never>?
+
+    func commitLayouts(_ layouts: [UUID: PostcardLayout], fallback: PostcardLayout) async {
+        let photoIDs = Set(memory?.photos.map(\.id) ?? [])
+        fallbackLayout = fallback
+        photoLayouts = layouts.filter { photoIDs.contains($0.key) && $0.value != fallback }
+        await saveDraft()
+    }
 
     func saveDraft() async {
         await orderSave?.value
@@ -223,7 +245,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         photoImage = UIImage(named: samplePhoto.rawValue)
     }
 
-    private func loadStyle(_ preset: PostcardPreset) {
+    func loadStyle(_ preset: PostcardPreset) {
+        fallbackLayout = preset.layout ?? .init()
+        photoLayouts = [:]
         template = PostcardTemplates.template(id: preset.templateID)
         template.texture = preset.texture
         aspectRatio = preset.aspectRatio
@@ -246,7 +270,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         return PostcardPreset(
             name: name, templateID: template.id, aspectRatio: aspectRatio,
             fontChoice: fontChoice, textPlacement: placement, texture: template.texture,
-            ink: PostcardInk.allCases.first { $0.color == textColor }, musicTrackID: trackID
+            ink: PostcardInk.allCases.first { $0.color == textColor }, musicTrackID: trackID,
+            layout: layout == .init() ? nil : layout
         )
     }
 
@@ -269,7 +294,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         updated.templateID = PostcardTemplates.template(id: preset.templateID).id
         updated.postcardSettings = PostcardSettings(
             aspectRatio: preset.aspectRatio, font: preset.fontChoice, placement: preset.textPlacement,
-            color: preset.ink, photoID: photoItem?.id, texture: preset.texture
+            color: preset.ink, photoID: photoItem?.id, texture: preset.texture, layout: preset.layout
         )
         try await archiveService.save(updated)
         memory = updated
@@ -294,6 +319,8 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
 
     func selectTemplate(_ template: PostcardTemplate) {
         self.template = template
+        fallbackLayout = .init()
+        photoLayouts = [:]
         // Новый стиль заметно отличается: применяем его типографику по умолчанию.
         fontChoice = template.defaultFont
         textColor = template.defaultTextColor
@@ -310,7 +337,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
     }
 
     /// Уменьшенная копия фотографии из архива для предпросмотра или кадра видео.
-    private func loadPhotoImage(for item: MemoryMediaItem) -> UIImage? {
+    func loadPhotoImage(for item: MemoryMediaItem) -> UIImage? {
         let fileURL = archiveService.rootURL.appendingPathComponent(item.relativePath)
         return Self.downsampledImage(at: fileURL)
     }
@@ -401,6 +428,7 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             let videoIDs = Set(memory.videos.map(\.id))
             var scenes: [VideoScene] = []
             for item in items {
+                let frameLayout = layout(for: item?.id)
                 var clip: VideoScene.Clip?
                 let framePhoto: UIImage?
                 if let item, videoIDs.contains(item.id) {
@@ -410,12 +438,12 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
                     }
                     framePhoto = placeholder
                     clip = VideoScene.Clip(url: photoFileURL(item), item: item,
-                                           frame: PostcardCanvas.clipFrame(for: makeRenderState(photo: placeholder)),
+                                           frame: PostcardCanvas.clipFrame(for: makeRenderState(photo: placeholder, layout: frameLayout)),
                                            rotation: template.photoRotationDegrees)
                 } else {
                     framePhoto = item.flatMap { loadPhotoImage(for: $0) }
                 }
-                let data = try rendering.render(state: makeRenderState(photo: framePhoto))
+                let data = try rendering.render(state: makeRenderState(photo: framePhoto, layout: frameLayout))
                 guard let image = UIImage(data: data) else { throw PostcardExportError.renderingFailed }
                 var scene = VideoScene(background: image, clip: clip)
                 scene.photoDuration = item?.photoDuration ?? 3
@@ -515,7 +543,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
             placement: placement,
             color: PostcardInk.allCases.first { $0.color == textColor },
             photoID: photoID,
-            texture: template.texture
+            texture: template.texture,
+            layout: fallbackLayout == .init() ? nil : fallbackLayout,
+            photoLayouts: photoLayouts.isEmpty ? nil : photoLayouts
         )
     }
 

@@ -11,10 +11,10 @@ import SwiftUI
 /// и в предпросмотр, и в ImageRenderer, поэтому экспорт совпадает
 /// с тем, что пользователь видит.
 struct PostcardRenderState {
-    let template: PostcardTemplate
+    var template: PostcardTemplate
     let aspectRatio: PostcardAspectRatio
     /// Фотография открытки; nil — плейсхолдер.
-    let photo: UIImage?
+    var photo: UIImage?
     let title: String
     let caption: String
     let dateText: String
@@ -23,6 +23,7 @@ struct PostcardRenderState {
     let fontChoice: PostcardFontChoice
     let textColor: Color
     let placement: PostcardTextPlacement
+    var layout: PostcardLayout = .init()
 }
 
 /// Ошибки генерации и записи открытки.

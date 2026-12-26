@@ -10,5 +10,6 @@ nonisolated struct PostcardPreset: Identifiable, Codable, Hashable, Sendable {
     let texture: PostcardTexture
     var ink: PostcardInk?
     var musicTrackID: UUID?
+    var layout: PostcardLayout?
     var createdAt = Date.now
 }

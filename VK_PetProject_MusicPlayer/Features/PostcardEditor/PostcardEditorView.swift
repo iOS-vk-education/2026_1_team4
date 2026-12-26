@@ -39,6 +39,17 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                     }
                     .padding(.vertical, 4)
                 }
+                if let editor = viewModel as? PostcardEditorViewModel {
+                    if !presets.items.isEmpty {
+                        Menu("Мои шаблоны", systemImage: "square.stack") {
+                            ForEach(presets.items) { preset in
+                                Button(preset.name) { editor.loadStyle(preset) }
+                            }
+                        }
+                        .font(.subheadline)
+                    }
+                    LayoutEditorButton(editor: editor)
+                }
             }
 
             Section("Формат") {
@@ -72,7 +83,7 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                         Text(choice.displayName).tag(choice)
                     }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Цвет текста")
@@ -169,14 +180,22 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
 
     private func templateChip(_ template: PostcardTemplate) -> some View {
         let isSelected = viewModel.template.id == template.id
+        var preview = viewModel.renderState
+        if !isSelected {
+            preview.template = template
+            preview.layout = .init()
+        }
+        let size = viewModel.canvasSize
+        let scale = 86 / size.width
 
         return Button {
-            viewModel.selectTemplate(template)
+            if !isSelected { viewModel.selectTemplate(template) }
         } label: {
             VStack(spacing: 6) {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(template.backgroundColor)
-                    .frame(width: 72, height: 54)
+                PostcardCanvas(state: preview)
+                    .scaleEffect(scale)
+                    .frame(width: 86, height: size.height * scale)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
                             .stroke(

@@ -165,6 +165,8 @@ nonisolated struct PostcardSettings: Codable, Hashable, Sendable {
     let color: PostcardInk?
     let photoID: UUID?
     var texture: PostcardTexture?
+    var layout: PostcardLayout?
+    var photoLayouts: [UUID: PostcardLayout]?
 }
 
 /// Поля открытки, которые редактор сохраняет в уже существующей записи.

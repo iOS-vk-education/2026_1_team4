@@ -72,6 +72,58 @@ struct PostcardEditorViewModelTests {
         )
     }
 
+    @Test("Оформление сохраняется по ID фото и переносится в пресет")
+    func layoutPersistence() async throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var memory = Memory(title: "Кадры", kind: .postcard)
+        let first = MemoryMediaItem(relativePath: "Media/one.jpg")
+        let second = MemoryMediaItem(relativePath: "Media/two.jpg")
+        memory.photos = [first, second]
+        try await MemoryArchiveService(rootURL: root).save(memory)
+        let editor = makeViewModel(memory: memory, rootURL: root)
+        await editor.load()
+        var style = PostcardLayout()
+        style.photo.scale = 2
+        style.card.rotation = 15
+        style.border = 30
+        await editor.commitLayouts([first.id: style], fallback: .init())
+        let reopened = makeViewModel(memory: memory, rootURL: root)
+        await reopened.load()
+        #expect(reopened.renderState.layout == style)
+        #expect(reopened.layout(for: second.id) == .init())
+        let preset = try await reopened.makePreset(name: "Рамка")
+        #expect(preset.layout == style)
+    }
+
+    @Test("Общий стиль не заменяет кадрирование другого снимка")
+    func applyLayout() {
+        let a = UUID(), b = UUID()
+        var draft = LayoutDraft(layouts: [:], fallback: .init())
+        draft[a].card.rotation = 30
+        draft[a].photo.scale = 2
+        draft[b].photo.scale = 3
+        draft.applyStyle(from: a, to: [a, b])
+        #expect(draft[b].card == draft[a].card)
+        #expect(draft[b].photo.scale == 3)
+        #expect(draft[a].photo.scale == 2)
+        #expect(draft.fallback.photo == .init())
+    }
+
+    @Test("Поворот заполняет окно, а сдвиг не открывает края фотографии")
+    func rotatedCrop() throws {
+        var state = PostcardEditorViewModelMock().renderState
+        state.photo = try #require(UIImage(data: makePixelImage()))
+        var transform = PhotoTransform()
+        transform.rotation = 45
+        transform.x = 20
+        let result = PostcardCanvas.constrainedPhoto(transform, for: state)
+        #expect(result.scale >= 1)
+        #expect(abs(result.x) < 1)
+        state.layout.card.rotation = 30
+        #expect(PostcardCanvas.constrainedPhoto(transform, for: state) == result)
+    }
+
     // MARK: Загрузка
 
     @Test("load заполняет состояние из воспоминания")

@@ -23,6 +23,23 @@ struct PostcardPresetTests {
         return editor
     }
 
+    @Test func createAndReuseTemplateWithoutChangingMusic() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = PresetListModel(service: PresetLibraryService(rootURL: root))
+        let draft = PostcardEditorViewModel(preset: preset, tracks: tracks)
+        draft.selectFont(.monospaced)
+        try await model.update(preset, editor: draft, musicID: nil, creating: true)
+        let library = PresetListModel(service: PresetLibraryService(rootURL: root))
+        await library.refresh()
+        let saved = try #require(library.items.first)
+        let id = UUID()
+        let target = try await editor(for: Memory(title: "A", music: .local(trackID: id), kind: .video))
+        target.loadStyle(saved)
+        #expect(target.fontChoice == .monospaced)
+        #expect(target.template.id == preset.templateID)
+        #expect(target.memory?.music == .local(trackID: id))
+    }
+
     @Test func demoPhotosDoNotChangeSavedPreset() async throws {
         let service = PresetLibraryServiceMock()
         await service.save(preset)

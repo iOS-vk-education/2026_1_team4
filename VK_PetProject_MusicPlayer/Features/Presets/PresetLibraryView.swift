@@ -11,6 +11,8 @@ struct PresetLibraryView: View {
     @State private var model = PresetListModel()
     @State private var editing: PostcardPreset?
     @State private var name = ""
+    @State private var namingNew = false
+    @State private var creating = false
 
     var body: some View {
         if let selected, let draft {
@@ -22,6 +24,11 @@ struct PresetLibraryView: View {
 
     private var presetList: some View {
         List {
+            Button("Создать шаблон", systemImage: "plus") {
+                name = ""
+                namingNew = true
+            }
+            .font(.subheadline)
             if let message = model.message {
                 Text(message)
                 Button("Повторить") {
@@ -31,10 +38,7 @@ struct PresetLibraryView: View {
             }
             ForEach(model.items) { item in
                 Button {
-                    draft = PostcardEditorViewModel(preset: item, tracks: tracks)
-                    musicID = item.musicTrackID
-                    selected = item
-                    editingPreset = true
+                    open(item)
                 } label: {
                     PresetRow(preset: item).contentShape(Rectangle())
                 }
@@ -54,20 +58,18 @@ struct PresetLibraryView: View {
         }
         .listStyle(.plain)
         .disabled(model.busy)
-        .overlay {
-            if model.items.isEmpty && model.message == nil {
-                if model.busy {
-                    ProgressView()
-                } else {
-                    ContentUnavailableView {
-                        Label("Пока нет пресетов", systemImage: "paintpalette")
-                    } description: {
-                        Text("Сохраните оформление в редакторе открытки.")
-                    }
-                }
-            }
-        }
         .task { await model.refresh() }
+        .alert("Новый шаблон", isPresented: $namingNew) {
+            TextField("Название", text: $name)
+            Button("Далее") {
+                let base = PostcardTemplates.polaroid
+                open(PostcardPreset(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    templateID: base.id, aspectRatio: .square, fontChoice: base.defaultFont,
+                                    textPlacement: base.defaultPlacement, texture: base.texture), creating: true)
+            }
+            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Отмена", role: .cancel) {}
+        }
         .alert("Переименовать пресет", isPresented: Binding(
             get: { editing != nil }, set: { if !$0 { editing = nil } }
         ), presenting: editing) { item in
@@ -92,7 +94,7 @@ struct PresetLibraryView: View {
                     Button("Сохранить") {
                         Task {
                             do {
-                                try await model.update(item, editor: draft, musicID: musicID)
+                                try await model.update(item, editor: draft, musicID: musicID, creating: creating)
                                 closeEditor()
                             } catch { saveError = error.localizedDescription }
                         }
@@ -121,6 +123,14 @@ struct PresetLibraryView: View {
         .alert("Не удалось сохранить пресет", isPresented: Binding(
             get: { saveError != nil }, set: { if !$0 { saveError = nil } }
         )) { Button("OK") {} } message: { Text(saveError ?? "") }
+    }
+
+    private func open(_ item: PostcardPreset, creating: Bool = false) {
+        self.creating = creating
+        draft = PostcardEditorViewModel(preset: item, tracks: tracks)
+        musicID = item.musicTrackID
+        selected = item
+        editingPreset = true
     }
 
     private func closeEditor() {

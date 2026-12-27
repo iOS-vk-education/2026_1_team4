@@ -10,14 +10,20 @@ final class PresetListModel {
     private let service: any PresetLibraryServiceProtocol
     private(set) var items: [PostcardPreset] = []
     private(set) var busy = false
+    private var didLoad = false
     var message: String?
+    var showsEmptyState: Bool { didLoad && items.isEmpty && message == nil }
 
     init(service: any PresetLibraryServiceProtocol = PresetLibraryService.shared) {
         self.service = service
     }
 
     func refresh() async {
-        await perform { self.items = try await self.service.fetch() }
+        await perform {
+            self.items = try await self.service.fetch()
+            self.didLoad = true
+            self.message = nil
+        }
     }
 
     func saveTemplate(_ style: PostcardPreset) async {

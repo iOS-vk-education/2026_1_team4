@@ -12,6 +12,7 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
     let downloader: any MusicPreviewDownloading
     let onPreviewTrack: (Track) -> Void
     @State private var importing = false
+    @State private var presetDestination: PresetDestination?
     @State private var searching = false
     @State private var metadataTrack: Track?
     @State private var restoreTrack: Track?
@@ -30,7 +31,7 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
                 .disabled(viewModel.isSelectionMode)
 
                 if viewModel.section == .presets {
-                    PresetLibraryView(tracks: viewModel.libraryService)
+                    PresetLibraryView(tracks: viewModel.libraryService, destination: $presetDestination)
                         .navigationTitle("Библиотека")
                         .navigationBarTitleDisplayMode(.inline)
                 } else {
@@ -59,6 +60,8 @@ struct LibraryView<Service: TrackLibraryServiceProtocol>: View {
             }
             .task { await viewModel.loadTracks() }
         }
+        .toolbarVisibility(presetDestination == nil ? .visible : .hidden, for: .tabBar)
+        .animation(.easeInOut(duration: 0.25), value: presetDestination == nil)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.mp3], allowsMultipleSelection: false) { result in
             Task { await viewModel.handleImportSelection(result) }
         }

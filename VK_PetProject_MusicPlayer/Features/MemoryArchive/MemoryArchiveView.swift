@@ -62,6 +62,8 @@ struct MemoryArchiveView<VM: MemoryArchiveViewModelProtocol>: View {
                 )
             }
         }
+        .toolbarVisibility(path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .animation(.easeInOut(duration: 0.25), value: path.isEmpty)
         .tint(AppColors.accent)
         .alert("Удалить воспоминание?", isPresented: Binding(
             get: { pendingDeletion != nil },

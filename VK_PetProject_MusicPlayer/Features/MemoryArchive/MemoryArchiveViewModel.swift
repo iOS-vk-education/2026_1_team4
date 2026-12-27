@@ -20,7 +20,6 @@ final class MemoryArchiveViewModel: MemoryArchiveViewModelProtocol {
     }
 
     func loadMemories() async {
-        state = .loading
         do {
             let memories = try await archiveService.fetch().sorted { $0.createdAt > $1.createdAt }
             state = memories.isEmpty ? .empty : .content(memories)

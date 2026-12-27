@@ -15,7 +15,7 @@ struct PresetDestination: Hashable {
 
 struct PresetLibraryView: View {
     let tracks: any TrackLibraryServiceProtocol
-    @State private var destination: PresetDestination?
+    @Binding var destination: PresetDestination?
     @State private var model = PresetListModel()
     @State private var editing: PostcardPreset?
     @State private var name = ""
@@ -50,6 +50,24 @@ struct PresetLibraryView: View {
             }
         }
         .listStyle(.plain)
+        .overlay {
+            if model.showsEmptyState {
+                VStack {
+                    EmptyStateView(
+                        icon: "square.stack",
+                        title: "Пока нет пресетов",
+                        subtitle: "Сохраните оформление и музыку, чтобы использовать их в других воспоминаниях."
+                    )
+                    .multilineTextAlignment(.center)
+                    Button { destination = PresetDestination() } label: {
+                        Label("Создать пресет", systemImage: "plus").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                .padding()
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Создать пресет", systemImage: "plus") { destination = PresetDestination() }
@@ -59,7 +77,6 @@ struct PresetLibraryView: View {
         .task { await model.refresh() }
         .navigationDestination(item: $destination) { route in
             PresetEditor(route: route, tracks: tracks, model: model)
-                .toolbar(.hidden, for: .tabBar)
         }
         .alert("Переименовать пресет", isPresented: Binding(
             get: { editing != nil }, set: { if !$0 { editing = nil } }

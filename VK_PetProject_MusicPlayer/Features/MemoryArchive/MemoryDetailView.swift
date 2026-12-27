@@ -60,7 +60,6 @@ struct MemoryDetailView: View {
         .navigationTitle("Воспоминание")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(busy)
-        .toolbar(.hidden, for: .tabBar)
         .task {
             guard editor.memory == nil else { return }
             await editor.load()

@@ -40,6 +40,21 @@ struct PostcardPresetTests {
         #expect(target.memory?.music == .local(trackID: id))
     }
 
+    @Test func emptyStateAppearsAfterLoadingAndDeletingLastPreset() async {
+        let service = PresetLibraryServiceMock()
+        let model = PresetListModel(service: service)
+        #expect(!model.showsEmptyState)
+        await model.refresh()
+        #expect(model.showsEmptyState)
+        await service.save(preset)
+        await model.refresh()
+        #expect(!model.showsEmptyState)
+        await model.delete(preset)
+        #expect(model.showsEmptyState)
+        model.message = "Ошибка загрузки"
+        #expect(!model.showsEmptyState)
+    }
+
     @Test func presetDestinationOpensExistingOrFreshPreset() {
         let edit = PresetDestination(preset)
         #expect(!edit.creating)

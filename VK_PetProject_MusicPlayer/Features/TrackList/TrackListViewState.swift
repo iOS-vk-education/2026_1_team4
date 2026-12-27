@@ -18,3 +18,13 @@ enum TrackListViewState: Equatable, Sendable {
         return tracks.filter(\.isFavorite)
     }
 }
+
+extension Array where Element == Track {
+    func matching(_ query: String) -> [Track] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !terms.isEmpty else { return self }
+        return filter { track in
+            terms.allSatisfy { track.title.localizedStandardContains($0) || track.artist.localizedStandardContains($0) }
+        }
+    }
+}

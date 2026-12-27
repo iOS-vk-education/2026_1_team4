@@ -6,12 +6,24 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import VK_PetProject_MusicPlayer
 
 @MainActor
 @Suite("TrackListViewModel")
 struct TrackListViewModelTests {
+
+    @Test("Поиск по названию и исполнителю в библиотеке и избранном")
+    func searchTracks() {
+        let first = Track(title: "Белая ночь", artist: "Север", duration: 30, artworkColor: .blue)
+        let second = Track(title: "Ночь", artist: "Юг", duration: 30, artworkColor: .red, isFavorite: true)
+        let tracks = [first, second]
+        #expect(tracks.matching("  СЕВ   ноч ") == [first])
+        #expect(tracks.matching("ночь") == tracks)
+        #expect(tracks.matching("  ") == tracks)
+        #expect(TrackListViewState.content(tracks).favorites.matching("север").isEmpty)
+    }
 
     @Test("Успешная загрузка даёт content")
     func loadTracksSuccess() async {

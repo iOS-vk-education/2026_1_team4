@@ -47,11 +47,16 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     var onFindMetadata: ((Track) -> Void)?
     var onRestoreMetadata: ((Track) -> Void)?
     @State private var isDeleteAlertPresented = false
+    @State private var query = ""
 
     var body: some View {
         content
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Трек или исполнитель")
+            .onChange(of: query) {
+                if viewModel.isSelectionMode { viewModel.clearSelectedTracks() }
+            }
             .toolbar { toolbarContent }
             .background(AppColors.background.ignoresSafeArea())
             .alert(Constants.deleteConfirmationTitle, isPresented: $isDeleteAlertPresented) {
@@ -168,7 +173,8 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
     }
 
     private func tracksList(_ tracks: [Track]) -> some View {
-        List(tracks) { track in
+        let results = tracks.matching(query)
+        return List(results) { track in
             trackRow(track)
             .contextMenu {
                 if !viewModel.isSelectionMode, track.canEditMetadata, let onFindMetadata {
@@ -195,6 +201,9 @@ struct TrackListView<VM: TrackListViewModelProtocol>: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .overlay {
+            if results.isEmpty { ContentUnavailableView.search(text: query) }
+        }
         .animation(.easeInOut(duration: Constants.deletionAnimationDuration), value: tracks)
     }
 

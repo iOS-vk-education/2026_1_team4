@@ -267,12 +267,9 @@ final class PostcardEditorViewModel: PostcardEditorViewModelProtocol {
         case nil:
             break
         }
-        return PostcardPreset(
-            name: name, templateID: template.id, aspectRatio: aspectRatio,
-            fontChoice: fontChoice, textPlacement: placement, texture: template.texture,
-            ink: PostcardInk.allCases.first { $0.color == textColor }, musicTrackID: trackID,
-            layout: layout == .init() ? nil : layout
-        )
+        var preset = renderState.style(named: name)
+        preset.musicTrackID = trackID
+        return preset
     }
 
     func applyPreset(_ preset: PostcardPreset) async throws -> String? {

@@ -20,6 +20,10 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
     @ObservedObject var viewModel: ViewModel
     @Bindable var presets: PresetListModel
     var styleOnly = false
+    private let templates = PresetListModel.templates
+    @State private var selectedStyle: UUID?
+    @State private var namingTemplate = false
+    @State private var templateName = ""
 
     var body: some View {
         Group {
@@ -30,26 +34,66 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                 EditorPresetsSection(editor: viewModel, model: presets)
             }
 
-            Section("Шаблоны") {
+            Section {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
+                    HStack(alignment: .bottom, spacing: 12) {
                         ForEach(PostcardTemplates.all) { template in
                             templateChip(template)
+                        }
+                        ForEach(templates.items) { style in
+                            templateChip(PostcardTemplates.template(id: style.templateID), style: style)
+                                .contextMenu {
+                                    Button("Удалить шаблон", systemImage: "trash", role: .destructive) {
+                                        Task {
+                                            await templates.delete(style)
+                                            if selectedStyle == style.id { selectedStyle = nil }
+                                        }
+                                    }
+                                }
                         }
                     }
                     .padding(.vertical, 4)
                 }
                 .scrollIndicators(.hidden)
+                .task { await templates.refresh() }
+                .alert("Новый шаблон", isPresented: $namingTemplate) {
+                    TextField("Название шаблона", text: $templateName)
+                    Button("Сохранить") {
+                        let name = templateName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let style = viewModel.renderState.style(named: name)
+                        Task {
+                            await templates.saveTemplate(style)
+                            if templates.items.contains(style) { selectedStyle = style.id }
+                        }
+                    }
+                    .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Отмена", role: .cancel) {}
+                } message: { Text("Сохранить текущее оформление для всех фото") }
+                if let message = templates.message { Text(message).font(.footnote) }
                 if let editor = viewModel as? PostcardEditorViewModel {
-                    if !presets.items.isEmpty {
+                    if !styleOnly && !presets.items.isEmpty {
                         Menu("Мои шаблоны", systemImage: "square.stack") {
                             ForEach(presets.items) { preset in
-                                Button(preset.name) { editor.loadStyle(preset) }
+                                Button(preset.name) {
+                                    selectedStyle = nil
+                                    editor.loadStyle(preset)
+                                }
                             }
                         }
                         .font(.subheadline)
                     }
                     LayoutEditorButton(editor: editor)
+                }
+            } header: {
+                HStack {
+                    Text("Шаблоны")
+                    Spacer()
+                    Button("Создать шаблон", systemImage: "plus") {
+                        templateName = ""
+                        namingTemplate = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .disabled(templates.busy)
                 }
             }
 
@@ -179,18 +223,20 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
 
     // MARK: - Элементы
 
-    private func templateChip(_ template: PostcardTemplate) -> some View {
-        let isSelected = viewModel.template.id == template.id
-        var preview = viewModel.renderState
-        if !isSelected {
-            preview.template = template
-            preview.layout = .init()
-        }
-        let size = viewModel.canvasSize
+    private func templateChip(_ template: PostcardTemplate, style: PostcardPreset? = nil) -> some View {
+        let isSelected = viewModel.template.id == template.id && selectedStyle == style?.id
+        let preview = viewModel.renderState.preview(for: template, style: style)
+        let size = PostcardCanvas.canvasSize(aspectRatio: preview.aspectRatio)
         let scale = 86 / size.width
 
         return Button {
-            if !isSelected { viewModel.selectTemplate(template) }
+            guard !isSelected else { return }
+            selectedStyle = style?.id
+            if let style, let editor = viewModel as? PostcardEditorViewModel {
+                editor.loadStyle(style)
+            } else {
+                viewModel.selectTemplate(template)
+            }
         } label: {
             VStack(spacing: 6) {
                 PostcardCanvas(state: preview)
@@ -205,8 +251,10 @@ struct PostcardEditorView<ViewModel: PostcardEditorViewModelProtocol>: View {
                             )
                     )
 
-                Text(template.displayName)
+                Text(style?.name ?? template.displayName)
                     .font(.caption)
+                    .lineLimit(1)
+                    .frame(width: 86)
                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
             }
         }

@@ -24,6 +24,23 @@ struct PostcardRenderState {
     let textColor: Color
     let placement: PostcardTextPlacement
     var layout: PostcardLayout = .init()
+
+    func preview(for base: PostcardTemplate, style: PostcardPreset? = nil) -> Self {
+        var template = base
+        if let style { template.texture = style.texture }
+        return Self(template: template, aspectRatio: style?.aspectRatio ?? aspectRatio,
+                    photo: photo, title: title, caption: caption, dateText: dateText, musicLine: musicLine,
+                    fontChoice: style?.fontChoice ?? base.defaultFont,
+                    textColor: style?.ink?.color ?? base.defaultTextColor,
+                    placement: style?.textPlacement ?? base.defaultPlacement, layout: style?.layout ?? .init())
+    }
+
+    func style(named name: String) -> PostcardPreset {
+        PostcardPreset(name: name, templateID: template.id, aspectRatio: aspectRatio,
+                       fontChoice: fontChoice, textPlacement: placement, texture: template.texture,
+                       ink: PostcardInk.allCases.first { $0.color == textColor },
+                       layout: layout == .init() ? nil : layout)
+    }
 }
 
 /// Ошибки генерации и записи открытки.

@@ -28,7 +28,7 @@ struct PostcardPresetTests {
         let model = PresetListModel(service: PresetLibraryService(rootURL: root))
         let draft = PostcardEditorViewModel(preset: preset, tracks: tracks)
         draft.selectFont(.monospaced)
-        try await model.update(preset, editor: draft, musicID: nil, creating: true)
+        try await model.update(preset, name: preset.name, editor: draft, musicID: nil, creating: true)
         let library = PresetListModel(service: PresetLibraryService(rootURL: root))
         await library.refresh()
         let saved = try #require(library.items.first)
@@ -38,6 +38,61 @@ struct PostcardPresetTests {
         #expect(target.fontChoice == .monospaced)
         #expect(target.template.id == preset.templateID)
         #expect(target.memory?.music == .local(trackID: id))
+    }
+
+    @Test func presetDestinationOpensExistingOrFreshPreset() {
+        let edit = PresetDestination(preset)
+        #expect(!edit.creating)
+        #expect(edit.item == preset)
+        let new = PresetDestination()
+        #expect(new.creating)
+        #expect(new.item.name.isEmpty)
+        #expect(new.item.id != PresetDestination().item.id)
+    }
+
+    @Test func templateThumbnailsKeepTheirOwnPlacement() {
+        let draft = PostcardEditorViewModel(preset: preset, tracks: tracks)
+        for selected in PostcardTemplates.all {
+            draft.selectTemplate(selected)
+            let state = draft.renderState
+            #expect(state.preview(for: .polaroid).placement == .bottom)
+            #expect(state.preview(for: .minimal).placement == .bottom)
+            #expect(state.preview(for: .retro).placement == .top)
+            #expect(state.preview(for: .retro).fontChoice == .serif)
+        }
+    }
+
+    @Test func customTemplateReopensWithAnotherPhoto() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = PostcardEditorViewModel(preset: preset, tracks: tracks)
+        let library = PresetListModel(service: PresetLibraryService(rootURL: root))
+        await library.saveTemplate(source.renderState.style(named: "Мой стиль"))
+        let saved = try #require(try await PresetLibraryService(rootURL: root).fetch().first)
+        let target = PostcardEditorViewModel(preset: PresetDestination().item, tracks: tracks)
+        target.samplePhoto = .lake
+        let photo = try #require(target.renderState.photo)
+        let preview = target.renderState.preview(for: .retro, style: saved)
+        target.loadStyle(saved)
+        #expect(target.renderState.photo === photo)
+        #expect(target.placement == preview.placement)
+        #expect(target.template.texture == .stripes)
+        #expect(target.textColor == PostcardInk.blue.color)
+        #expect(saved.musicTrackID == nil)
+    }
+
+    @Test func nameAndRenamePresetInEditor() async throws {
+        let service = PresetLibraryServiceMock()
+        let model = PresetListModel(service: service)
+        var blank = preset
+        blank.name = ""
+        let draft = PostcardEditorViewModel(preset: blank, tracks: tracks)
+        try await model.update(blank, name: " Лето ", editor: draft, musicID: nil, creating: true)
+        let saved = try #require(model.items.first)
+        #expect(saved.name == "Лето")
+        try await model.update(saved, name: " Море ", editor: draft, musicID: nil)
+        await model.refresh()
+        #expect(model.items.map(\.id) == [blank.id])
+        #expect(model.items.first?.name == "Море")
     }
 
     @Test func demoPhotosDoNotChangeSavedPreset() async throws {
@@ -74,14 +129,14 @@ struct PostcardPresetTests {
         editor.selectPlacement(.bottom)
         editor.selectTextColor(PostcardInk.blue.color)
         editor.template.texture = .paper
-        try await model.update(original, editor: editor, musicID: original.musicTrackID)
+        try await model.update(original, name: original.name, editor: editor, musicID: original.musicTrackID)
         let expected = PostcardPreset(id: original.id, name: original.name, templateID: PostcardTemplates.polaroid.id,
                                       aspectRatio: .square, fontChoice: .monospaced, textPlacement: .bottom,
                                       texture: .paper, ink: .blue, musicTrackID: original.musicTrackID,
                                       createdAt: original.createdAt)
         #expect(model.items == [expected])
         #expect(try await PresetLibraryService(rootURL: root).fetch() == [expected])
-        try await model.update(expected, editor: editor, musicID: nil)
+        try await model.update(expected, name: expected.name, editor: editor, musicID: nil)
         #expect(model.items.count == 1)
         #expect(model.items.first?.musicTrackID == nil)
     }

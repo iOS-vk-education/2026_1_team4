@@ -4,6 +4,9 @@ import Observation
 @MainActor
 @Observable
 final class PresetListModel {
+    static let templates = PresetListModel(service: PresetLibraryService(
+        rootURL: URL.applicationSupportDirectory.appendingPathComponent("PulseTemplates")
+    ))
     private let service: any PresetLibraryServiceProtocol
     private(set) var items: [PostcardPreset] = []
     private(set) var busy = false
@@ -17,6 +20,13 @@ final class PresetListModel {
         await perform { self.items = try await self.service.fetch() }
     }
 
+    func saveTemplate(_ style: PostcardPreset) async {
+        await perform {
+            try await self.service.save(style)
+            self.items = try await self.service.fetch()
+        }
+    }
+
     func save(name: String, editor: any PostcardEditorViewModelProtocol) async {
         await perform {
             let item = try await editor.makePreset(name: name)
@@ -28,13 +38,13 @@ final class PresetListModel {
         }
     }
 
-    func update(_ original: PostcardPreset, editor: PostcardEditorViewModel, musicID: UUID?, creating: Bool = false) async throws {
+    func update(_ original: PostcardPreset, name: String, editor: PostcardEditorViewModel, musicID: UUID?, creating: Bool = false) async throws {
         guard !busy, creating ? !items.contains(where: { $0.id == original.id }) : items.contains(original) else {
             throw CocoaError(.fileWriteUnknown)
         }
         busy = true
         defer { busy = false }
-        var updated = try await editor.makePreset(name: original.name)
+        var updated = try await editor.makePreset(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
         updated.id = original.id
         updated.createdAt = original.createdAt
         updated.musicTrackID = musicID

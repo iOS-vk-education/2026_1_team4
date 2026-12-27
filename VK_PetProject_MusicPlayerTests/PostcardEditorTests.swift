@@ -113,7 +113,8 @@ struct PostcardEditorViewModelTests {
     @Test("Поворот заполняет окно, а сдвиг не открывает края фотографии")
     func rotatedCrop() throws {
         var state = PostcardEditorViewModelMock().renderState
-        state.photo = try #require(UIImage(data: makePixelImage()))
+        state.photo = UIImage(data: makePixelImage())
+        try #require(state.photo != nil)
         var transform = PhotoTransform()
         transform.rotation = 45
         transform.x = 20

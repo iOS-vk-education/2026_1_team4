@@ -1,34 +1,27 @@
 import SwiftUI
 
+struct PresetDestination: Hashable {
+    let item: PostcardPreset
+    let creating: Bool
+
+    init(_ preset: PostcardPreset? = nil) {
+        let base = PostcardTemplates.polaroid
+        item = preset ?? PostcardPreset(name: "", templateID: base.id, aspectRatio: .square,
+                                        fontChoice: base.defaultFont, textPlacement: base.defaultPlacement,
+                                        texture: base.texture)
+        creating = preset == nil
+    }
+}
+
 struct PresetLibraryView: View {
     let tracks: any TrackLibraryServiceProtocol
-    @Binding var editingPreset: Bool
-    @State private var draft: PostcardEditorViewModel?
-    @State private var selected: PostcardPreset?
-    @State private var musicID: UUID?
-    @State private var songs: [Track] = []
-    @State private var saveError: String?
+    @State private var destination: PresetDestination?
     @State private var model = PresetListModel()
     @State private var editing: PostcardPreset?
     @State private var name = ""
-    @State private var namingNew = false
-    @State private var creating = false
 
     var body: some View {
-        if let selected, let draft {
-            editor(selected, draft: draft)
-        } else {
-            presetList
-        }
-    }
-
-    private var presetList: some View {
         List {
-            Button("Создать шаблон", systemImage: "plus") {
-                name = ""
-                namingNew = true
-            }
-            .font(.subheadline)
             if let message = model.message {
                 Text(message)
                 Button("Повторить") {
@@ -38,7 +31,7 @@ struct PresetLibraryView: View {
             }
             ForEach(model.items) { item in
                 Button {
-                    open(item)
+                    destination = PresetDestination(item)
                 } label: {
                     PresetRow(preset: item).contentShape(Rectangle())
                 }
@@ -57,18 +50,16 @@ struct PresetLibraryView: View {
             }
         }
         .listStyle(.plain)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Создать пресет", systemImage: "plus") { destination = PresetDestination() }
+            }
+        }
         .disabled(model.busy)
         .task { await model.refresh() }
-        .alert("Новый шаблон", isPresented: $namingNew) {
-            TextField("Название", text: $name)
-            Button("Далее") {
-                let base = PostcardTemplates.polaroid
-                open(PostcardPreset(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    templateID: base.id, aspectRatio: .square, fontChoice: base.defaultFont,
-                                    textPlacement: base.defaultPlacement, texture: base.texture), creating: true)
-            }
-            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Отмена", role: .cancel) {}
+        .navigationDestination(item: $destination) { route in
+            PresetEditor(route: route, tracks: tracks, model: model)
+                .toolbar(.hidden, for: .tabBar)
         }
         .alert("Переименовать пресет", isPresented: Binding(
             get: { editing != nil }, set: { if !$0 { editing = nil } }
@@ -82,33 +73,40 @@ struct PresetLibraryView: View {
             Button("Отмена", role: .cancel) {}
         }
     }
+}
 
-    private func editor(_ item: PostcardPreset, draft: PostcardEditorViewModel) -> some View {
+private struct PresetEditor: View {
+    let route: PresetDestination
+    let tracks: any TrackLibraryServiceProtocol
+    let model: PresetListModel
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var draft: PostcardEditorViewModel
+    @State private var name: String
+    @State private var musicID: UUID?
+    @State private var songs: [Track] = []
+    @State private var saveError: String?
+
+    init(route: PresetDestination, tracks: any TrackLibraryServiceProtocol, model: PresetListModel) {
+        self.route = route
+        self.tracks = tracks
+        self.model = model
+        _draft = StateObject(wrappedValue: PostcardEditorViewModel(preset: route.item, tracks: tracks))
+        _name = State(initialValue: route.item.name)
+        _musicID = State(initialValue: route.item.musicTrackID)
+    }
+
+    var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                HStack {
-                    Button("Отмена") { closeEditor() }
-                    Spacer()
-                    Text(item.name).font(.headline).lineLimit(1)
-                    Spacer()
-                    Button("Сохранить") {
-                        Task {
-                            do {
-                                try await model.update(item, editor: draft, musicID: musicID, creating: creating)
-                                closeEditor()
-                            } catch { saveError = error.localizedDescription }
-                        }
-                    }.bold()
-                }.padding(.horizontal).padding(.bottom, 8)
-
                 PostcardEditorView<PostcardEditorViewModel>.PostcardCanvasPreview(
                     viewModel: draft, height: min(240, proxy.size.height * 0.34)
                 )
                 Form {
+                    TextField("Название шаблона", text: $name)
                     StyleControls(editor: draft, model: model)
                     Picker("Музыка", selection: $musicID) {
                         Text("Без музыки").tag(UUID?.none)
-                        if let id = item.musicTrackID, !songs.contains(where: { $0.id == id }) {
+                        if let id = route.item.musicTrackID, !songs.contains(where: { $0.id == id }) {
                             Text("Текущий трек").tag(Optional(id))
                         }
                         ForEach(songs) { song in
@@ -119,25 +117,26 @@ struct PresetLibraryView: View {
                 .scrollIndicators(.hidden)
             }
         }
+        .navigationTitle(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Новый шаблон" : name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Сохранить") {
+                    Task {
+                        do {
+                            try await model.update(route.item, name: name, editor: draft, musicID: musicID, creating: route.creating)
+                            dismiss()
+                        } catch { saveError = error.localizedDescription }
+                    }
+                }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
         .disabled(model.busy)
         .task { songs = (try? await tracks.fetch()) ?? [] }
         .alert("Не удалось сохранить пресет", isPresented: Binding(
             get: { saveError != nil }, set: { if !$0 { saveError = nil } }
         )) { Button("OK") {} } message: { Text(saveError ?? "") }
-    }
-
-    private func open(_ item: PostcardPreset, creating: Bool = false) {
-        self.creating = creating
-        draft = PostcardEditorViewModel(preset: item, tracks: tracks)
-        musicID = item.musicTrackID
-        selected = item
-        editingPreset = true
-    }
-
-    private func closeEditor() {
-        editingPreset = false
-        selected = nil
-        draft = nil
     }
 
     private struct StyleControls: View {

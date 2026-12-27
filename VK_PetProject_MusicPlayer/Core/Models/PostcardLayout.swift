@@ -7,6 +7,16 @@ nonisolated struct PhotoTransform: Codable, Hashable, Sendable {
     var y: Double = 0
     /// Угол поворота в градусах.
     var rotation: Double = 0
+
+    func validated(relativeTo previous: Self, editingCard: Bool) -> Self {
+        let zoom = scale.isFinite && scale > 0 ? scale : previous.scale
+        return Self(
+            scale: editingCard ? min(2, max(0.35, zoom)) : min(6, max(1, zoom)),
+            x: x.isFinite ? x : previous.x,
+            y: y.isFinite ? y : previous.y,
+            rotation: rotation.isFinite ? rotation.remainder(dividingBy: 360) : previous.rotation
+        )
+    }
 }
 
 nonisolated struct PostcardLayout: Codable, Hashable, Sendable {

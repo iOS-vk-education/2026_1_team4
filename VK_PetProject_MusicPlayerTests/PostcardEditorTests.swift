@@ -110,6 +110,20 @@ struct PostcardEditorViewModelTests {
         #expect(draft.fallback.photo == .init())
     }
 
+    @Test("Некорректный поворот не ломает одновременный сдвиг и масштаб", arguments: [false, true])
+    func invalidGestureValues(editingCard: Bool) {
+        let previous = PhotoTransform(scale: 1.2, x: 0.1, y: -0.1, rotation: 30)
+        for invalid in [Double.nan, .infinity, -.infinity] {
+            var change = PhotoTransform(scale: 1.5, x: 0.2, y: invalid, rotation: invalid)
+            let result = change.validated(relativeTo: previous, editingCard: editingCard)
+            #expect(result == PhotoTransform(scale: 1.5, x: 0.2, y: -0.1, rotation: 30))
+            change.scale = invalid
+            change.x = invalid
+            change.rotation = 390
+            #expect(change.validated(relativeTo: previous, editingCard: editingCard) == previous)
+        }
+    }
+
     @Test("Поворот заполняет окно, а сдвиг не открывает края фотографии")
     func rotatedCrop() throws {
         var state = PostcardEditorViewModelMock().renderState

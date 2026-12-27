@@ -142,10 +142,11 @@ private struct LayoutEditor: View {
             change[keyPath: key] = newValue
             layout[keyPath: layer] = constrained(change)
         })
+        let displayValue = ((live?[keyPath: key] ?? value.wrappedValue) * factor).rounded()
         return HStack {
             Text(title).font(.subheadline)
             Slider(value: value, in: range) { Text(title) }
-            Text("\(Int(((live?[keyPath: key] ?? value.wrappedValue) * factor).rounded()))\(suffix)")
+            Text("\(displayValue, format: .number)\(suffix)")
                 .monospacedDigit().font(.caption).frame(width: 50, alignment: .trailing)
         }
     }
@@ -165,11 +166,11 @@ private struct LayoutEditor: View {
     }
 
     private func constrained(_ value: PhotoTransform) -> PhotoTransform {
-        if !editingCard { return PostcardCanvas.constrainedPhoto(value, for: state) }
-        var card = value
-        card.x = min(0.45, max(-0.45, card.x))
-        card.y = min(0.35, max(-0.35, card.y))
-        return card
+        var result = value.validated(relativeTo: layout[keyPath: layer], editingCard: editingCard)
+        if !editingCard { return PostcardCanvas.constrainedPhoto(result, for: state) }
+        result.x = min(0.45, max(-0.45, result.x))
+        result.y = min(0.35, max(-0.35, result.y))
+        return result
     }
 
     private func transformGesture(_ scale: CGFloat) -> some Gesture {
@@ -180,12 +181,11 @@ private struct LayoutEditor: View {
                 let drag = event.first?.translation ?? .zero
                 let angle = editingCard ? 0 : (editor.template.photoRotationDegrees + layout.card.rotation) * .pi / 180
                 let zoom = scale * (editingCard ? 1 : layout.card.scale)
+                guard zoom.isFinite, zoom > 0 else { return result }
                 result.x += (drag.width * cos(angle) + drag.height * sin(angle)) / (zoom * editor.canvasSize.width)
                 result.y += (drag.height * cos(angle) - drag.width * sin(angle)) / (zoom * editor.canvasSize.height)
                 result.scale *= Double(event.second?.first?.magnification ?? 1)
-                result.scale = editingCard ? min(2, max(0.35, result.scale)) : min(6, max(1, result.scale))
                 result.rotation += event.second?.second?.rotation.degrees ?? 0
-                result.rotation = result.rotation.remainder(dividingBy: 360)
                 return constrained(result)
             }
             .updating($live) { value, live, _ in live = value }

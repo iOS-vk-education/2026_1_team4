@@ -16,13 +16,27 @@ struct PulseApp: App {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TrackLibrary", isDirectory: true)
     )
-    private let playerService: any PlayerServiceProtocol = PlayerServiceMock()
+
+    private let memoryArchiveService = MemoryArchiveService(
+        rootURL: FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("PulseMemories", isDirectory: true)
+    )
+
+    private let mediaLoader = PhotosMediaLoader()
+
+    private let itunesNetwork = NetworkService()
+
+    private let musicPreviewDownloader = URLSessionMusicPreviewDownloader()
 
     var body: some Scene {
         WindowGroup {
-            TrackListView(
-                viewModel: TrackListViewModel(libraryService: libraryService),
-                playerService: playerService
+            MainTabView(
+                libraryService: libraryService,
+                memoryArchiveService: memoryArchiveService,
+                mediaLoader: mediaLoader,
+                itunesNetwork: itunesNetwork,
+                audioDownloader: musicPreviewDownloader
             )
         }
     }

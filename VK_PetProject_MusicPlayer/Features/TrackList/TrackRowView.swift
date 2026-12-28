@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 private enum Constants {
     static let artworkSize: CGFloat = 48
@@ -23,6 +24,40 @@ private enum Constants {
 struct TrackRowView: View {
     let track: Track
     let isSelected: Bool
+    let onTap: () -> Void
+    let onFavorite: () -> Void
+    /// Ложный для строки, которая сама рисует общий фон вместе с inline-плеером.
+    var showsHighlight = true
+
+    var body: some View {
+        HStack(spacing: Constants.spacing) {
+            Button(action: onTap) {
+                TrackRowDetails(track: track).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onFavorite) {
+                Image(systemName: track.isFavorite ? "heart.fill" : "heart")
+                    .foregroundStyle(AppColors.accent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(track.isFavorite ? Text("Убрать из избранного") : Text("Добавить в избранное"))
+            .accessibilityValue(Text(track.title))
+        }
+        .padding(.horizontal, Constants.horizontalPadding)
+        .padding(.vertical, Constants.verticalPadding)
+        .background {
+            RoundedRectangle(cornerRadius: Constants.highlightRadius)
+                .fill(AppColors.accent.opacity(showsHighlight && isSelected ? Constants.highlightOpacity : 0))
+        }
+    }
+
+}
+
+struct TrackRowDetails: View {
+    let track: Track
 
     var body: some View {
         HStack(spacing: Constants.spacing) {
@@ -45,13 +80,6 @@ struct TrackRowView: View {
                 .font(AppFonts.timecode)
                 .foregroundStyle(AppColors.textSecondary)
         }
-        .padding(.horizontal, Constants.horizontalPadding)
-        .padding(.vertical, Constants.verticalPadding)
-        .background {
-            RoundedRectangle(cornerRadius: Constants.highlightRadius)
-                .fill(AppColors.accent.opacity(isSelected ? Constants.highlightOpacity : 0))
-        }
-        .contentShape(Rectangle())
     }
 
     private var artwork: some View {
@@ -71,6 +99,15 @@ struct TrackRowView: View {
                     @unknown default:
                         placeholderView
                     }
+                }
+
+            case .local(let url):
+                if let image = UIImage(contentsOfFile: url.path) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    placeholderView
                 }
 
             case .asset(let name):
@@ -98,7 +135,7 @@ struct TrackRowView: View {
 
 #Preview {
     List {
-        TrackRowView(track: Track.samples[0], isSelected: true)
-        TrackRowView(track: Track.samples[1], isSelected: false)
+        TrackRowView(track: Track.samples[0], isSelected: true, onTap: {}, onFavorite: {})
+        TrackRowView(track: Track.samples[1], isSelected: false, onTap: {}, onFavorite: {})
     }
 }
